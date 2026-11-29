@@ -107,10 +107,10 @@
     .navtabs{display:flex;gap:8px;overflow:auto;margin:18px 0;padding-bottom:4px}.navtabs button{white-space:nowrap;width:auto;margin:0;padding:10px 13px}.pane{display:none}.pane.active{display:block}.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.stat{background:#0b1424;border:1px solid #293852;border-radius:14px;padding:14px}.stat b{font-size:24px;display:block;margin-top:5px}.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:end}.toolbar>*{flex:1;min-width:130px}.toolbar button{width:auto;margin:0}.tablewrap{overflow:auto;margin-top:12px}table{border-collapse:collapse;width:100%;min-width:700px}th,td{padding:9px;border-bottom:1px solid #293852;text-align:left;font-size:13px}th{color:#bcd0ed}select,textarea{width:100%;border:1px solid #344560;background:#0b1424;color:#edf3ff;border-radius:10px;padding:10px;font:inherit}.actionbtn{width:auto;margin:2px;padding:8px 10px;font-size:12px}.mini{font-size:12px;color:#9eacc3}.pane h3{margin-bottom:8px}.formgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.formgrid label{margin-top:8px}
 
 
-    .icon-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:22px 0}
-    .icon-tile{margin:0;min-height:126px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(145deg,#172944,#101c30);display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:10px;padding:16px;text-align:left;color:var(--text)}
-    .icon-tile .tile-icon{width:48px;height:48px;border-radius:15px;background:#24436c;display:grid;place-items:center;font-size:25px}
-    .icon-tile strong{font-size:14px}.icon-tile small{color:var(--muted);font-size:11px;font-weight:500;line-height:1.35}
+    .icon-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:14px 0 8px}
+    .icon-tile{margin:0;min-height:104px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(145deg,#172944,#101c30);display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:10px;padding:16px;text-align:left;color:var(--text)}
+    .icon-tile .tile-icon{width:38px;height:38px;border-radius:15px;background:#24436c;display:grid;place-items:center;font-size:25px}
+    .icon-tile strong{font-size:13px}.icon-tile small{color:var(--muted);font-size:11px;font-weight:500;line-height:1.35}
     .simple-modal{position:fixed;inset:0;background:#020817dd;z-index:100;display:none;align-items:center;justify-content:center;padding:12px}
     .simple-modal.open{display:flex}.simple-modal-box{width:min(100%,760px);max-height:92vh;overflow:auto;background:#121d30;border:1px solid #526985;border-radius:20px;padding:17px}
     .simple-modal-head{display:flex;align-items:center;justify-content:space-between;gap:10px;position:sticky;top:-17px;background:#121d30;padding:3px 0 12px;z-index:2}
@@ -135,8 +135,11 @@
     .simple-modal button{margin-top:10px}.simple-modal .secondary{background:#263650}
     .utility-details{margin-top:18px}.utility-details summary{cursor:pointer;color:#bcd0ed;padding:10px 0;font-weight:650}
     #mainTabs,.pane{display:none!important}
-    @media(min-width:560px){.icon-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.icon-tile{min-height:145px;padding:18px}}
-    @media(max-width:430px){.modal-fields{grid-template-columns:1fr}.simple-modal-box{padding:14px}.icon-tile{min-height:116px;padding:13px}}
+    @media(min-width:560px){.icon-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.icon-tile{min-height:112px;padding:14px}}
+    @media(max-width:430px){.modal-fields{grid-template-columns:1fr}.simple-modal-box{padding:14px}.icon-tile{min-height:92px;padding:10px;gap:6px}.icon-tile .tile-icon{width:34px;height:34px;font-size:21px}.icon-tile small{font-size:10px}}
+    .icon-tile[data-open="messpdf"]{grid-column:1 / -1;min-height:76px;flex-direction:row;align-items:center;justify-content:flex-start}
+    .icon-tile[data-open="messpdf"] small{margin-left:auto;text-align:right;max-width:48%}
+    @media(max-height:760px) and (max-width:600px){.wrap{padding-top:10px;padding-bottom:14px}.brand .logo{width:38px;height:38px}.brand h1{font-size:19px}header{margin-bottom:10px}.card{padding:12px;margin-bottom:8px}.icon-grid{gap:7px;margin:10px 0 4px}.icon-tile{min-height:78px;padding:8px}.icon-tile .tile-icon{width:30px;height:30px;font-size:19px}.icon-tile small{font-size:9px}.utility-details{margin-top:8px}}
 
   </style>
 </head>
@@ -203,7 +206,6 @@
         <button class="icon-tile" data-open="today"><span class="tile-icon">📝</span><strong>Today's Attendance</strong><small>Mark today's classes present or absent</small></button>
         <button class="icon-tile" data-open="date"><span class="tile-icon">📅</span><strong>Select Date</strong><small>View and edit attendance for any date</small></button>
         <button class="icon-tile" data-open="pdf"><span class="tile-icon">📄</span><strong>Attendance Preview</strong><small>Preview subject-wise attendance report</small></button>
-        <button class="icon-tile" data-open="subject"><span class="tile-icon">📚</span><strong>Subject-wise Attendance</strong><small>Full history and separate class-type percentages</small></button>
         <button class="icon-tile" data-open="bunk"><span class="tile-icon">🗓️</span><strong>Bunk Management</strong><small>Manage approved date and time periods</small></button>
         <button class="icon-tile" data-open="priority"><span class="tile-icon">⭐</span><strong>Priority Subjects</strong><small>Microbiology, Pharmacology and Pathology</small></button>
         <button class="icon-tile" data-open="mess"><span class="tile-icon">🍽️</span><strong>Mess Management</strong><small>Lunch, dinner, meal count and cycle history</small></button>
@@ -542,7 +544,7 @@
           <td>${safeText(x.subject || "—")}</td><td>${safeText(x.class_type || "—")}</td>
           <td>${safeText(x.description || "—")}</td><td>${safeText(x.confidence == null ? "—" : Math.round(Number(x.confidence) * 100) + "%")}</td>
         </tr>`).join("") : `<tr><td colspan="7">No sessions were found in extraction_data. Refresh status or check the processor result.</td></tr>`;
-        $("reviewBackdrop").classList.add("open");
+        $("reviewBackdrop").classList.add("open");trackModalOpen('reviewBackdrop');
       } catch (error) {
         showStatus("processStatus", error.message || "Could not open timetable review.", "err");
       } finally {
@@ -550,7 +552,7 @@
       }
     })();
   }
-  function closeReview() { $("reviewBackdrop").classList.remove("open"); }
+  function closeReview() { if(modalStack[modalStack.length-1]==='reviewBackdrop')closeTopModal();else $("reviewBackdrop").classList.remove("open"); }
   $("closeReviewBtn").addEventListener("click", closeReview);
   $("reviewBackdrop").addEventListener("click", e => { if (e.target === $("reviewBackdrop")) closeReview(); });
   $("downloadReviewBtn").addEventListener("click", () => {
@@ -669,19 +671,27 @@
     }
   }
   async function saveMark(row,status){const user=await getUser();const payload={owner_id:user.id,class_subject_id:row.class_subject_id,status,marked_by:'manual',marked_at:new Date().toISOString(),updated_at:new Date().toISOString()};const {error}=await client.from('attendance_records').upsert(payload,{onConflict:'class_subject_id'});if(error)throw error;await loadAttendance();}
-  function openFeature(title,html){$('featureTitle').textContent=title;$('featureBody').innerHTML=html;$('featureModal').classList.add('open');}
-  function closeFeature(){$('featureModal').classList.remove('open');}
+  // Modal stack: Android Back closes the topmost dialog before leaving the app.
+  const modalStack=[];let suppressModalPop=false;
+  function trackModalOpen(id){const el=$(id);if(!el)return;if(!modalStack.includes(id))modalStack.push(id);try{history.pushState({mbbsModal:id},'','#'+id);}catch(_){} }
+  function hideModalById(id){const el=$(id);if(!el)return;el.classList.remove('open');}
+  function closeTopModal(fromHistory=false){const id=modalStack.pop();if(!id)return false;hideModalById(id);if(!fromHistory){suppressModalPop=true;try{if(history.state?.mbbsModal)history.back();else suppressModalPop=false;}catch(_){suppressModalPop=false;}}return true;}
+  window.addEventListener('popstate',()=>{if(suppressModalPop){suppressModalPop=false;return;}if(modalStack.length)closeTopModal(true);});
+  function openFeature(title,html){$('featureTitle').textContent=title;$('featureBody').innerHTML=html;$('featureModal').classList.add('open');trackModalOpen('featureModal');}
+  function closeFeature(){if(modalStack[modalStack.length-1]==='featureModal')closeTopModal();else hideModalById('featureModal');}
   function openReportPreview(title,html){
     let overlay=$('reportPreviewOverlay');
     if(!overlay){overlay=document.createElement('div');overlay.id='reportPreviewOverlay';overlay.className='report-preview-overlay';overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.innerHTML='<div class="report-preview-dialog"><div class="report-preview-head"><h2 id="reportPreviewTitle"></h2><button type="button" class="secondary report-preview-close" id="closeReportPreview">Close</button></div><div class="report-preview-content" id="reportPreviewContent"></div></div>';document.body.appendChild(overlay);
-      overlay.addEventListener('click',e=>{if(e.target===overlay)overlay.classList.remove('open');});
-      overlay.querySelector('#closeReportPreview').addEventListener('click',()=>overlay.classList.remove('open'));
+      overlay.addEventListener('click',e=>{if(e.target===overlay)closeReportPreview();});
+      overlay.querySelector('#closeReportPreview').addEventListener('click',closeReportPreview);
     }
     overlay.querySelector('#reportPreviewTitle').textContent=title;
     overlay.querySelector('#reportPreviewContent').innerHTML=html;
     overlay.classList.add('open');
+    trackModalOpen('reportPreviewOverlay');
     overlay.querySelector('.report-preview-dialog').scrollTop=0;
   }
+  function closeReportPreview(){if(modalStack[modalStack.length-1]==='reportPreviewOverlay')closeTopModal();else hideModalById('reportPreviewOverlay');}
   $('featureClose').addEventListener('click',closeFeature);$('featureModal').addEventListener('click',e=>{if(e.target===$('featureModal'))closeFeature();});
   function classCards(rows){if(!rows.length)return '<p class="mini">No scheduled classes found for this date.</p>';return rows.map(x=>`<div class="class-card"><div class="class-card-head"><div><div class="class-title">${safeText(x.subject_name||'Unknown subject')}</div><div class="class-meta">${safeText((x.class_type||'other').replace(/^./,c=>c.toUpperCase()))} · ${safeText(new Date(x.start_at).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}))}–${safeText(new Date(x.end_at).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}))}</div></div><span class="pill">${safeText(x.effective_status)}</span></div>${x.effective_status==='excluded'||x.is_cancelled?'<div class="class-meta">Excluded from attendance</div>':`<div class="mark-actions"><button class="present ${x.effective_status==='present'?'selected':''}" data-mark-id="${safeText(x.class_subject_id)}" data-mark-status="present">Present</button><button class="absent ${x.effective_status==='absent'?'selected':''}" data-mark-id="${safeText(x.class_subject_id)}" data-mark-status="absent">Absent</button></div>`}</div>`).join('');}
   async function showDay(date,title){if(!attendanceRows.length)await loadAttendance();const rows=attendanceRows.filter(x=>x.class_date===date).sort((a,b)=>a.start_at.localeCompare(b.start_at));openFeature(title,`<p class="mini">${new Date(date+'T00:00:00').toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}. Only classes scheduled on this date are shown.</p><div id="dayClasses">${classCards(rows)}</div><p class="mini">Unmarked classes automatically become Present 24 hours after their scheduled end time. Manual choices are preserved.</p>`);}
@@ -829,6 +839,8 @@
   function selectedReportRows(){const from=$('reportFrom').value?new Date($('reportFrom').value):new Date('2000-01-01'),to=$('reportTo').value?new Date($('reportTo').value):new Date('2100-01-01'),sid=$('reportSubject').value;return attendanceRows.filter(x=>new Date(x.start_at)>=from&&new Date(x.start_at)<to&&(!sid||x.subject_id===sid)&&['present','absent'].includes(x.effective_status));}
   function buildReport(){reportRows=selectedReportRows();$('reportOutput').textContent=`${reportRows.length} completed attendance records.`;}
   $('makeReport').addEventListener('click',buildReport);
+  try{const appPlugin=window.Capacitor?.Plugins?.App;if(appPlugin?.addListener)appPlugin.addListener('backButton',()=>{if(!closeTopModal())appPlugin.exitApp?.();});}catch(e){console.warn('Native back handler unavailable; browser history fallback remains active.',e);}
+
   const priorSetLoggedIn=setLoggedIn;setLoggedIn=function(user){priorSetLoggedIn(user);if(user)setTimeout(async()=>{try{await loadAttendance();await syncMessData();}catch(e){console.error('Initial data loading:',e);}},0);};
 
   // Import the reviewed extraction via the database RPC installed in the project.
