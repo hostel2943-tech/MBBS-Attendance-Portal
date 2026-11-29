@@ -1,3 +1,4 @@
+
 {
   "name": "mbbs-attendance-portal",
   "version": "1.0.0",
@@ -10,10 +11,9 @@
   "dependencies": {
     "@capacitor/core": "8.6.0",
     "@capacitor/android": "8.6.0",
-    "@capacitor/app": "8.6.0"
+    "@capacitor/app": "8.1.2"
   },
   "devDependencies": {
-    "@capacitor/cli": "8.6.0",
-    "esbuild": "^0.25.0"
+    "@capacitor/cli": "8.6.0"
   }
 }
