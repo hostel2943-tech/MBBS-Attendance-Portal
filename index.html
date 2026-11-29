@@ -640,6 +640,7 @@
 
   // Simple six-icon attendance interface
   let attendanceRows = [], subjectRows = [], reportRows = [];
+  const bunkMarkedIds = new Set();
   const $id = id => document.getElementById(id);
   const localDate = (d=new Date()) => { const x=new Date(d.getTime()-d.getTimezoneOffset()*60000); return x.toISOString().slice(0,10); };
   async function getUser(){const {data,error}=await client.auth.getUser();if(error||!data.user)throw new Error('Please log in again.');return data.user;}
@@ -652,7 +653,12 @@
         .order('start_at',{ascending:true}).limit(5000);
       if(error) throw error;
       attendanceRows=data||[];
-      const eligible=attendanceRows.filter(x=>['present','absent'].includes(x.effective_status));
+      // Fetch manual mark metadata so a lecture marked Bunk remains distinguishable
+      // from an ordinary absence after refresh. Bunk is stored as absent for calculation.
+      bunkMarkedIds.clear();
+      const marksResult=await client.from('attendance_records').select('class_subject_id,status,marked_by');
+      if(!marksResult.error){(marksResult.data||[]).forEach(m=>{if(m.marked_by==='bunk'&&m.status==='absent')bunkMarkedIds.add(m.class_subject_id);});}
+      const eligible=attendanceRows.filter(x=>['present','absent'].includes(x.effective_status)&&!bunkMarkedIds.has(x.class_subject_id));
       const p=eligible.filter(x=>x.effective_status==='present').length;
       const a=eligible.length-p;
       const pc=eligible.length?(p/eligible.length*100).toFixed(1):'—';
@@ -670,7 +676,7 @@
       throw e;
     }
   }
-  async function saveMark(row,status){const user=await getUser();const payload={owner_id:user.id,class_subject_id:row.class_subject_id,status,marked_by:'manual',marked_at:new Date().toISOString(),updated_at:new Date().toISOString()};const {error}=await client.from('attendance_records').upsert(payload,{onConflict:'class_subject_id'});if(error)throw error;await loadAttendance();}
+  async function saveMark(row,status){const user=await getUser();const isBunk=status==='bunk';const storedStatus=isBunk?'absent':status;const payload={owner_id:user.id,class_subject_id:row.class_subject_id,status:storedStatus,marked_by:isBunk?'bunk':'manual',marked_at:new Date().toISOString(),updated_at:new Date().toISOString()};const {error}=await client.from('attendance_records').upsert(payload,{onConflict:'class_subject_id'});if(error)throw error;if(isBunk)bunkMarkedIds.add(row.class_subject_id);else bunkMarkedIds.delete(row.class_subject_id);await loadAttendance();}
   // Modal stack: Android Back closes the topmost dialog before leaving the app.
   const modalStack=[];let suppressModalPop=false;
   function trackModalOpen(id){const el=$(id);if(!el)return;if(!modalStack.includes(id))modalStack.push(id);try{history.pushState({mbbsModal:id},'','#'+id);}catch(_){} }
@@ -694,7 +700,7 @@
   }
   function closeReportPreview(){if(modalStack[modalStack.length-1]==='reportPreviewOverlay')closeTopModal();else hideModalById('reportPreviewOverlay');}
   $('featureClose').addEventListener('click',closeFeature);$('featureModal').addEventListener('click',e=>{if(e.target===$('featureModal'))closeFeature();});
-  function classCards(rows){if(!rows.length)return '<p class="mini">No scheduled classes found for this date.</p>';return rows.map(x=>`<div class="class-card"><div class="class-card-head"><div><div class="class-title">${safeText(x.subject_name||'Unknown subject')}</div><div class="class-meta">${safeText((x.class_type||'other').replace(/^./,c=>c.toUpperCase()))} · ${safeText(new Date(x.start_at).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}))}–${safeText(new Date(x.end_at).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}))}</div></div><span class="pill">${safeText(x.effective_status)}</span></div>${x.effective_status==='excluded'||x.is_cancelled?'<div class="class-meta">Excluded from attendance</div>':`<div class="mark-actions"><button class="present ${x.effective_status==='present'?'selected':''}" data-mark-id="${safeText(x.class_subject_id)}" data-mark-status="present">Present</button><button class="absent ${x.effective_status==='absent'?'selected':''}" data-mark-id="${safeText(x.class_subject_id)}" data-mark-status="absent">Absent</button></div>`}</div>`).join('');}
+  function classCards(rows){if(!rows.length)return '<p class="mini">No scheduled classes found for this date.</p>';return rows.map(x=>{const isBunk=bunkMarkedIds.has(x.class_subject_id);const displayStatus=isBunk?'bunk':x.effective_status;return `<div class="class-card"><div class="class-card-head"><div><div class="class-title">${safeText(x.subject_name||'Unknown subject')}</div><div class="class-meta">${safeText((x.class_type||'other').replace(/^./,c=>c.toUpperCase()))} · ${safeText(new Date(x.start_at).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}))}–${safeText(new Date(x.end_at).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}))}</div></div><span class="pill">${safeText(displayStatus)}</span></div>${x.effective_status==='excluded'||x.is_cancelled?'<div class="class-meta">Excluded from attendance</div>':`<div class="mark-actions"><button class="present ${x.effective_status==='present'&&!isBunk?'selected':''}" data-mark-id="${safeText(x.class_subject_id)}" data-mark-status="present">Present</button><button class="absent ${x.effective_status==='absent'&&!isBunk?'selected':''}" data-mark-id="${safeText(x.class_subject_id)}" data-mark-status="absent">Absent</button><button class="secondary ${isBunk?'selected':''}" data-mark-id="${safeText(x.class_subject_id)}" data-mark-status="bunk">Bunk</button></div>`}</div>`;}).join('');}
   async function showDay(date,title){if(!attendanceRows.length)await loadAttendance();const rows=attendanceRows.filter(x=>x.class_date===date).sort((a,b)=>a.start_at.localeCompare(b.start_at));openFeature(title,`<p class="mini">${new Date(date+'T00:00:00').toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}. Only classes scheduled on this date are shown.</p><div id="dayClasses">${classCards(rows)}</div><p class="mini">Unmarked classes automatically become Present 24 hours after their scheduled end time. Manual choices are preserved.</p>`);}
   $('featureBody').addEventListener('click',async e=>{const b=e.target.closest('[data-mark-id]');if(!b)return;b.disabled=true;try{const row=attendanceRows.find(x=>x.class_subject_id===b.dataset.markId);await saveMark(row,b.dataset.markStatus);const date=row.class_date;await showDay(date,'Attendance');}catch(err){alert('Could not save attendance: '+err.message);}finally{b.disabled=false;}});
   function dateField(id,label,value){return `<div><label for="${id}">${label}</label><input id="${id}" type="date" value="${value||''}" /></div>`;}
@@ -738,7 +744,7 @@
   function renderMessPanel(){
     const active=messCycles.find(c=>c.status==='active') || messCycles[messCycles.length-1];
     const lifetime=messMeals.filter(m=>m.status==='eaten'||m.status==='pending').length;
-    const current=active?.meal_count||0;
+    const current=active?messMeals.filter(m=>m.cycle_id===active.id&&(m.status==='eaten'||m.status==='pending')).length:(messCycles.length?messCycles[messCycles.length-1].meal_count:0);
     const pct=active?.meal_limit?Math.min(100,current/active.meal_limit*100):0;
     const today=localDate();
     const mealStatusForUI=(m)=>m?.status==='absent'?'absent':'eaten';
@@ -760,7 +766,7 @@
       <div id="messTodayPanel"><p class="mini">Today's lunch and dinner default to Eaten. Mark Absent only if you did not eat. You can switch the status anytime.</p><div class="summary-grid">${mealTile(today,'lunch','today')}${mealTile(today,'dinner','today')}</div></div>
       <div id="messManualPanel" style="display:none"><label for="manualMealDate">Select any date</label><input id="manualMealDate" type="date" value="${today}"><div id="manualMealRows" class="summary-grid" style="margin-top:10px"></div><p class="mini">Changes apply only to the selected date.</p></div>
       <h3>Date-wise meal history</h3>${mealHistory||'<p class="mini">No meal history available yet.</p>'}
-      <h3>Previous cycles</h3>${(messCycles.slice().reverse().map(c=>`<div class="subject-row"><div><strong>Cycle ${c.cycle_number}</strong><div class="mini">${safeText(c.start_date)}${c.end_date?' – '+safeText(c.end_date):' · In progress'}</div></div><div style="text-align:right"><strong>${c.meal_count} / ${c.meal_limit}</strong><div class="mini">${safeText(c.status)}</div></div></div>`).join(''))||'<p class="mini">No cycle history yet.</p>'}`;
+      <h3>Previous cycles</h3>${(messCycles.slice().reverse().map(c=>`<div class="subject-row"><div><strong>Cycle ${c.cycle_number}</strong><div class="mini">${safeText(c.start_date)}${c.end_date?' – '+safeText(c.end_date):' · In progress'}</div></div><div style="text-align:right"><strong>${messMeals.filter(m=>m.cycle_id===c.id&&(m.status==='eaten'||m.status==='pending')).length} / ${c.meal_limit}</strong><div class="mini">${safeText(c.status)}</div></div></div>`).join(''))||'<p class="mini">No cycle history yet.</p>'}`;
     const renderManualDate=()=>{const d=$('manualMealDate')?.value||today;const target=$('manualMealRows');if(target)target.innerHTML=mealTile(d,'lunch','manual')+mealTile(d,'dinner','manual');};
     $('messTodayTab').onclick=()=>{$('messTodayPanel').style.display='';$('messManualPanel').style.display='none';};
     $('messManualTab').onclick=()=>{$('messTodayPanel').style.display='none';$('messManualPanel').style.display='';renderManualDate();};
@@ -794,6 +800,7 @@
     return typeLabel(value);
   }
   function reportCounts(rows){
+    rows=rows.filter(r=>!bunkMarkedIds.has(r.class_subject_id));
     const present=rows.filter(r=>r.effective_status==='present').length;
     const absent=rows.filter(r=>r.effective_status==='absent').length;
     const total=present+absent;
@@ -819,11 +826,11 @@
     const totalE=lunchE+dinnerE,totalA=lunchA+dinnerA,totalP=lunchP+dinnerP;
     return `<div class="class-card"><h3 style="margin-top:0">MBBS Mess Meal Report</h3><div class="mini">Cycle ${cycle.cycle_number} · Meal limit: ${cycle.meal_limit}<br>Report period: ${reportDateLabel(from)} to ${reportDateLabel(to)}</div><div class="summary-grid" style="margin-top:12px">${box('LUNCH',lunchE,lunchA,lunchP)}${box('DINNER',dinnerE,dinnerA,dinnerP)}</div><div class="summary-box" style="margin-top:10px">OVERALL MEAL SUMMARY<div class="mini">Total eaten: ${totalE} · Total absent: ${totalA} · Total pending: ${totalP}</div><div class="mini">Cycle limit: ${cycle.meal_limit} · Remaining: ${Math.max(0,(cycle.meal_limit||0)-(cycle.meal_count||0))}</div></div><h3>Date-wise meal calendar</h3><div style="overflow-x:auto"><table class="data-table" style="width:100%;border-collapse:collapse"><thead><tr><th>Date</th><th>Lunch</th><th>Dinner</th></tr></thead><tbody>${dateList.map(d=>`<tr><td>${reportDateLabel(d)}</td><td>${pill(byDate.get(`${d}|lunch`))}</td><td>${pill(byDate.get(`${d}|dinner`))}</td></tr>`).join('')}</tbody></table></div></div>`;
   }
-  function calc(rows){const p=rows.filter(x=>x.effective_status==='present').length,a=rows.filter(x=>x.effective_status==='absent').length,n=p+a;return {p,a,n,pct:n?(p/n*100).toFixed(1):'—'};}
+  function calc(rows){rows=rows.filter(x=>!bunkMarkedIds.has(x.class_subject_id));const p=rows.filter(x=>x.effective_status==='present').length,a=rows.filter(x=>x.effective_status==='absent').length,n=p+a;return {p,a,n,pct:n?(p/n*100).toFixed(1):'—'};}
   function summaryBlock(rows){const types=['lecture','practical','clinical','demonstration','other'];return `<div class="summary-grid">${types.map(t=>{const c=calc(rows.filter(x=>x.class_type===t));return `<div class="summary-box"><span class="mini">${typeLabel(t)}</span><b>${c.pct}${c.pct==='—'?'':'%'}</b><span class="mini">${c.p}/${c.n} present · ${c.a} absent</span></div>`;}).join('')}</div>`;}
   function csvEscape(v){return '"'+String(v??'').replace(/"/g,'""')+'"';}
   document.querySelectorAll('[data-open]').forEach(b=>b.addEventListener('click',async()=>{try{if(!attendanceRows.length)await loadAttendance();const kind=b.dataset.open,today=localDate();if(kind==='mess'){await openMessManagement();return;}if(kind==='today'){await showDay(today,"Today's Attendance");return;}if(kind==='date'){openFeature('Select Date',`<div class="modal-fields">${dateField('chosenDate','Choose any date',today)}</div><button id="showChosenDate">Show classes</button><div id="chosenDateResult"></div>`);$('showChosenDate').onclick=async()=>{const d=$('chosenDate').value;if(!d)return alert('Select a date.');const rows=attendanceRows.filter(x=>x.class_date===d);$('chosenDateResult').innerHTML=classCards(rows);};return;}
-    if(kind==='pdf'){openFeature('Attendance Preview',`<p class="mini">Choose a date range and, if needed, one subject. The report will open in a separate popup. Preview only — no PDF download.</p><div class="modal-fields">${dateField('pdfFrom','From date',attendanceRows[0]?.class_date||today)}${dateField('pdfTo','To date',today)}<div><label>Select subject</label><select id="pdfSubject"><option value="">All subjects</option>${subjectRows.map(s=>`<option value="${safeText(s.id)}">${safeText(s.subject_name)}</option>`).join('')}</select></div></div><button id="previewPdfBtn">Open attendance preview</button><div id="pdfStatus" class="status"></div>`);$('previewPdfBtn').onclick=()=>{const f=$('pdfFrom').value,t=$('pdfTo').value,sid=$('pdfSubject').value;if(!f||!t||t<f){showStatus('pdfStatus','Choose a valid date range.','err');return;}const rows=attendanceRows.filter(x=>x.class_date>=f&&x.class_date<=t&&(!sid||x.subject_id===sid)&&['present','absent'].includes(x.effective_status));if(!rows.length){openReportPreview('Attendance Preview','<p class="mini">No completed attendance records found in this period.</p>');return;}openReportPreview('Attendance Preview',attendancePreviewHtml(rows,f,t));};return;}
+    if(kind==='pdf'){openFeature('Attendance Preview',`<p class="mini">Choose a date range and, if needed, one subject. The report will open in a separate popup. Preview only — no PDF download.</p><div class="modal-fields">${dateField('pdfFrom','From date',attendanceRows[0]?.class_date||today)}${dateField('pdfTo','To date',today)}<div><label>Select subject</label><select id="pdfSubject"><option value="">All subjects</option>${subjectRows.map(s=>`<option value="${safeText(s.id)}">${safeText(s.subject_name)}</option>`).join('')}</select></div></div><button id="previewPdfBtn">Open attendance preview</button><div id="pdfStatus" class="status"></div>`);$('previewPdfBtn').onclick=()=>{const f=$('pdfFrom').value,t=$('pdfTo').value,sid=$('pdfSubject').value;if(!f||!t||t<f){showStatus('pdfStatus','Choose a valid date range.','err');return;}const rows=attendanceRows.filter(x=>x.class_date>=f&&x.class_date<=t&&(!sid||x.subject_id===sid)&&['present','absent'].includes(x.effective_status)&&!bunkMarkedIds.has(x.class_subject_id));if(!rows.length){openReportPreview('Attendance Preview','<p class="mini">No completed attendance records found in this period.</p>');return;}openReportPreview('Attendance Preview',attendancePreviewHtml(rows,f,t));};return;}
     if(kind==='messpdf'){
       await syncMessData();
       const cycleOptions=messCycles.slice().sort((a,b)=>a.cycle_number-b.cycle_number).map(c=>`<option value="${safeText(c.id)}">Cycle ${c.cycle_number} (${safeText(c.start_date)}${c.end_date?' – '+safeText(c.end_date):' – current'})</option>`).join('');
@@ -854,8 +861,8 @@
   $('classRows').addEventListener('click',async e=>{const b=e.target.closest('[data-mark]');if(!b)return;const row=attendanceRows.find(x=>x.class_subject_id===b.dataset.id);try{await saveMark(row,b.dataset.mark);await loadClasses();}catch(err){alert(err.message);}});
   async function loadBunks(){await loadBunksIntoModal();}
   $('saveBunk').addEventListener('click',()=>alert('Please use the Bunk Management icon.'));
-  function selectedReportRows(){const from=$('reportFrom').value?new Date($('reportFrom').value):new Date('2000-01-01'),to=$('reportTo').value?new Date($('reportTo').value):new Date('2100-01-01'),sid=$('reportSubject').value;return attendanceRows.filter(x=>new Date(x.start_at)>=from&&new Date(x.start_at)<to&&(!sid||x.subject_id===sid)&&['present','absent'].includes(x.effective_status));}
-  function buildReport(){reportRows=selectedReportRows();$('reportOutput').textContent=`${reportRows.length} completed attendance records.`;}
+  function selectedReportRows(){const from=$('reportFrom').value?new Date($('reportFrom').value):new Date('2000-01-01'),to=$('reportTo').value?new Date($('reportTo').value):new Date('2100-01-01'),sid=$('reportSubject').value;return attendanceRows.filter(x=>new Date(x.start_at)>=from&&new Date(x.start_at)<to&&(!sid||x.subject_id===sid)&&['present','absent'].includes(x.effective_status)&&!bunkMarkedIds.has(x.class_subject_id));}
+  function buildReport(){reportRows=selectedReportRows();$('reportOutput').textContent=`${reportRows.length} completed attendance records (approved bunk classes excluded).`;}
   $('makeReport').addEventListener('click',buildReport);
   const priorSetLoggedIn=setLoggedIn;setLoggedIn=function(user){priorSetLoggedIn(user);if(user)setTimeout(async()=>{try{await loadAttendance();await syncMessData();}catch(e){console.error('Initial data loading:',e);}},0);};
 
