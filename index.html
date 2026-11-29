@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#101827" />
+  <title>MBBS Attendance Portal</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg:#0b1220; --panel:#121d30; --panel2:#17243a; --text:#edf3ff;
+      --muted:#9eacc3; --line:#293852; --accent:#4f8cff; --accent2:#2dd4bf;
+      --danger:#fb7185; --success:#34d399;
+    }
+    * { box-sizing:border-box; }
+    body {
+      margin:0; min-height:100vh; color:var(--text);
+      background:radial-gradient(ellipse at top right,#1c3152 0%,var(--bg) 48%);
+      font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
+    }
+    .wrap { width:min(960px,100%); margin:0 auto; padding:26px 16px 48px; }
+    header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:24px; }
+    .brand { display:flex; align-items:center; gap:12px; }
+    .logo {
+      width:46px;height:46px;border-radius:14px;display:grid;place-items:center;
+      background:linear-gradient(135deg,#4f8cff,#2dd4bf);font-size:22px;font-weight:800;color:#071321;
+    }
+    h1 { font-size:clamp(21px,4vw,29px); margin:0; letter-spacing:.2px; }
+    .sub { color:var(--muted); font-size:13px; margin-top:3px; }
+    .card {
+      background:rgba(18,29,48,.94); border:1px solid var(--line); border-radius:20px;
+      padding:22px; box-shadow:0 18px 50px rgba(0,0,0,.22); margin-bottom:18px;
+    }
+    .card h2 { margin:0 0 7px; font-size:20px; }
+    .muted { color:var(--muted); }
+    label { display:block; font-size:13px; color:#c5d1e5; margin:15px 0 7px; }
+    input,button {
+      width:100%; border-radius:12px; font:inherit;
+    }
+    input {
+      padding:13px 14px; color:var(--text); background:#0b1424; border:1px solid #344560;
+      outline:none;
+    }
+    input:focus { border-color:var(--accent); box-shadow:0 0 0 3px #4f8cff22; }
+    button {
+      border:0; padding:13px 16px; font-weight:700; cursor:pointer;
+      background:var(--accent); color:white; margin-top:16px;
+    }
+    button.secondary { background:#263650; color:#e5edfa; }
+    button.danger { background:#512333; color:#ffdce3; }
+    button:disabled { opacity:.55; cursor:not-allowed; }
+    .row { display:flex; gap:10px; align-items:center; }
+    .row > * { flex:1; }
+    .hidden { display:none !important; }
+    .status { margin-top:13px; padding:11px 13px; border-radius:11px; font-size:13px; display:none; }
+    .status.show { display:block; }
+    .status.ok { background:#0e352d; color:#9af0d1; border:1px solid #1c6b56; }
+    .status.err { background:#3d1b29; color:#ffc2cf; border:1px solid #79364b; }
+    .status.info { background:#142d4b; color:#c4e0ff; border:1px solid #315b8b; }
+    .topline { display:flex; justify-content:space-between; align-items:flex-start; gap:14px; }
+    .user-email { color:#c6d5ec; font-size:13px; overflow-wrap:anywhere; margin-top:5px; }
+    .small-btn { width:auto; margin:0; padding:9px 13px; }
+    .uploadbox {
+      border:1px dashed #526985; background:#0d192b; border-radius:15px;
+      padding:18px; margin-top:15px;
+    }
+    .hint { font-size:12px; color:var(--muted); line-height:1.55; margin-top:9px; }
+    .filelist { margin-top:14px; display:grid; gap:10px; }
+    .fileitem {
+      display:flex; justify-content:space-between; align-items:center; gap:12px;
+      background:#0d192b; border:1px solid var(--line); padding:13px; border-radius:13px;
+    }
+    .filename { font-weight:650; overflow-wrap:anywhere; }
+    .filemeta { color:var(--muted); font-size:12px; margin-top:4px; }
+    .pill { font-size:11px; border-radius:999px; padding:5px 9px; color:#a7f3d0; background:#12382f; white-space:nowrap; }
+    .file-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+    .process-btn { width:auto; margin:0; padding:9px 12px; font-size:12px; }
+    .pill.processing { color:#c4e0ff; background:#173653; }
+    .pill.failed { color:#ffc2cf; background:#492332; }
+    .pill.review { color:#a7f3d0; background:#12382f; }
+    .pill.success { color:#a7f3d0; background:#12382f; }
+    .pill.danger { color:#ffc2cf; background:#492332; }
+    .data-table th,.data-table td { padding:9px 7px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; font-size:12px; }
+    .data-table th { color:#c5d1e5; font-weight:700; background:#17243a; }
+    .modal-backdrop { position:fixed; inset:0; background:#020817dd; z-index:50; display:none; align-items:center; justify-content:center; padding:14px; }
+    .modal-backdrop.open { display:flex; }
+    .modal { width:min(100%,980px); max-height:90vh; overflow:auto; background:#121d30; border:1px solid #526985; border-radius:18px; padding:18px; }
+    .modal-head { display:flex; align-items:center; justify-content:space-between; gap:12px; position:sticky; top:-18px; background:#121d30; padding:6px 0 12px; }
+    .modal-head h2 { margin:0; font-size:19px; }
+    .modal-close { width:auto; margin:0; padding:8px 12px; }
+    .review-table-wrap { overflow:auto; max-height:58vh; border:1px solid var(--line); border-radius:10px; margin-top:12px; }
+    table { border-collapse:collapse; width:100%; min-width:680px; font-size:12px; }
+    th,td { text-align:left; padding:9px; border-bottom:1px solid var(--line); vertical-align:top; }
+    th { position:sticky; top:0; background:#1b2a42; }
+    .review-actions { display:flex; flex-wrap:wrap; gap:8px; }
+    .review-actions button { width:auto; margin:0; }
+    footer { text-align:center; color:#73839c; font-size:12px; padding:8px; }
+    @media(max-width:600px) {
+      .wrap { padding:18px 12px 32px; }
+      .card { padding:17px; border-radius:16px; }
+      header { align-items:flex-start; }
+      .fileitem { align-items:flex-start; flex-direction:column; }
+      .topline { flex-direction:column; }
+      .topline button { width:100%; }
+    }
+  
+    .navtabs{display:flex;gap:8px;overflow:auto;margin:18px 0;padding-bottom:4px}.navtabs button{white-space:nowrap;width:auto;margin:0;padding:10px 13px}.pane{display:none}.pane.active{display:block}.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.stat{background:#0b1424;border:1px solid #293852;border-radius:14px;padding:14px}.stat b{font-size:24px;display:block;margin-top:5px}.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:end}.toolbar>*{flex:1;min-width:130px}.toolbar button{width:auto;margin:0}.tablewrap{overflow:auto;margin-top:12px}table{border-collapse:collapse;width:100%;min-width:700px}th,td{padding:9px;border-bottom:1px solid #293852;text-align:left;font-size:13px}th{color:#bcd0ed}select,textarea{width:100%;border:1px solid #344560;background:#0b1424;color:#edf3ff;border-radius:10px;padding:10px;font:inherit}.actionbtn{width:auto;margin:2px;padding:8px 10px;font-size:12px}.mini{font-size:12px;color:#9eacc3}.pane h3{margin-bottom:8px}.formgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.formgrid label{margin-top:8px}
+
+
+    .icon-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:22px 0}
+    .icon-tile{margin:0;min-height:126px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(145deg,#172944,#101c30);display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:10px;padding:16px;text-align:left;color:var(--text)}
+    .icon-tile .tile-icon{width:48px;height:48px;border-radius:15px;background:#24436c;display:grid;place-items:center;font-size:25px}
+    .icon-tile strong{font-size:14px}.icon-tile small{color:var(--muted);font-size:11px;font-weight:500;line-height:1.35}
+    .simple-modal{position:fixed;inset:0;background:#020817dd;z-index:100;display:none;align-items:center;justify-content:center;padding:12px}
+    .simple-modal.open{display:flex}.simple-modal-box{width:min(100%,760px);max-height:92vh;overflow:auto;background:#121d30;border:1px solid #526985;border-radius:20px;padding:17px}
+    .simple-modal-head{display:flex;align-items:center;justify-content:space-between;gap:10px;position:sticky;top:-17px;background:#121d30;padding:3px 0 12px;z-index:2}
+    .simple-modal-head h2{font-size:19px;margin:0}.close-simple{width:auto;margin:0;padding:8px 12px}
+
+    .report-preview-overlay{position:fixed;inset:0;z-index:250;background:#020817ee;display:none;align-items:center;justify-content:center;padding:12px}
+    .report-preview-overlay.open{display:flex}
+    .report-preview-dialog{width:min(100%,1120px);height:min(94vh,940px);overflow:auto;background:#121d30;border:1px solid #526985;border-radius:18px;padding:16px;box-shadow:0 24px 80px #0009}
+    .report-preview-head{position:sticky;top:-16px;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;background:#121d30;padding:4px 0 12px;border-bottom:1px solid var(--line);margin-bottom:10px}
+    .report-preview-head h2{font-size:18px;margin:0}
+    .report-preview-close{width:auto;margin:0;padding:8px 14px}
+    .report-preview-content{overflow:visible}
+    .report-preview-content .class-card{margin-top:0}
+    @media(max-width:600px){.report-preview-overlay{padding:6px}.report-preview-dialog{height:96vh;padding:12px;border-radius:14px}.report-preview-head{top:-12px}}
+    .modal-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.modal-fields label{margin:5px 0 6px}
+    .class-card{border:1px solid var(--line);border-radius:14px;padding:13px;margin:10px 0;background:#0d192b}
+    .class-card-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.class-title{font-weight:700}.class-meta{font-size:12px;color:var(--muted);margin-top:4px}
+    .mark-actions{display:flex;gap:8px;margin-top:12px}.mark-actions button{margin:0;padding:10px}.mark-actions .present{background:#087a58}.mark-actions .absent{background:#9d3448}.mark-actions .selected{outline:2px solid #fff;outline-offset:2px}
+    .summary-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}.summary-box{background:#0b1424;border:1px solid var(--line);border-radius:13px;padding:13px}.summary-box b{font-size:24px;display:block;margin-top:4px}
+    .subject-row{display:flex;justify-content:space-between;gap:12px;padding:12px 2px;border-bottom:1px solid var(--line)}
+    .simple-modal input,.simple-modal select{background:#0b1424;color:var(--text);border:1px solid #344560;border-radius:10px;padding:11px;width:100%}
+    .simple-modal button{margin-top:10px}.simple-modal .secondary{background:#263650}
+    .utility-details{margin-top:18px}.utility-details summary{cursor:pointer;color:#bcd0ed;padding:10px 0;font-weight:650}
+    #mainTabs,.pane{display:none!important}
+    @media(min-width:560px){.icon-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.icon-tile{min-height:145px;padding:18px}}
+    @media(max-width:430px){.modal-fields{grid-template-columns:1fr}.simple-modal-box{padding:14px}.icon-tile{min-height:116px;padding:13px}}
+
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <div class="brand">
+        <div class="logo">MB</div>
+        <div>
+          <h1>MBBS Attendance Portal</h1>
+          <div class="sub">Phase II · 2025 Batch · IGIMS Patna</div>
+        </div>
+      </div>
+    </header>
+
+    <section class="card" id="loginCard">
+      <h2>Welcome back</h2>
+      <div class="muted">Sign in with the email address and password provided to you by the administrator.</div>
+      <form id="loginForm">
+        <label for="email">Email address</label>
+        <input id="email" type="email" autocomplete="username" placeholder="Enter your email" required />
+        <label for="password">Password</label>
+        <input id="password" type="password" autocomplete="current-password" placeholder="Enter your password" required />
+        <button id="loginBtn" type="submit">Log in</button>
+      </form>
+      <div class="status" id="loginStatus" role="status"></div>
+      <p class="hint">Account creation is managed by the administrator. There is no public sign-up on this website.</p>
+    </section>
+
+    <section class="card hidden" id="appCard">
+      <div class="topline">
+        <div>
+          <h2>MBBS Attendance</h2>
+          <div class="user-email" id="userEmail"></div>
+        </div>
+        <button class="secondary small-btn" id="logoutBtn" type="button">Log out</button>
+      </div>
+
+      <details class="utility-details"><summary>Timetable upload and history</summary>
+      <div class="uploadbox">
+        <strong>Upload your class timetable</strong>
+        <div class="muted" style="font-size:13px;margin-top:5px">Choose the timetable PDF or an image of your timetable.</div>
+        <label for="timetableFile">Select timetable file</label>
+        <input id="timetableFile" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" />
+        <div class="hint">Accepted: PDF, JPG, JPEG, PNG, WEBP · Maximum size: 20 MB. Your file is stored in your private user folder.</div>
+        <button id="uploadBtn" type="button">Upload timetable</button>
+        <div class="status" id="uploadStatus" role="status"></div>
+      </div>
+
+      <div style="margin-top:24px">
+        <div class="row">
+          <div>
+            <h2 style="font-size:17px;margin:0">Upload history</h2>
+            <div class="muted" style="font-size:12px;margin-top:4px">Only files belonging to your account are shown.</div>
+          </div>
+          <button class="secondary small-btn" id="refreshBtn" type="button">Refresh</button>
+        </div>
+        <div class="filelist" id="fileList"><div class="muted">Loading your files…</div></div>
+        <div class="status" id="processStatus" role="status" aria-live="polite"></div>
+      </div>
+
+      </details>
+      <div class="icon-grid" aria-label="Attendance tools">
+        <button class="icon-tile" data-open="today"><span class="tile-icon">📝</span><strong>Today's Attendance</strong><small>Mark today's classes present or absent</small></button>
+        <button class="icon-tile" data-open="date"><span class="tile-icon">📅</span><strong>Select Date</strong><small>View and edit attendance for any date</small></button>
+        <button class="icon-tile" data-open="pdf"><span class="tile-icon">📄</span><strong>Attendance Preview</strong><small>Preview subject-wise attendance report</small></button>
+        <button class="icon-tile" data-open="subject"><span class="tile-icon">📚</span><strong>Subject-wise Attendance</strong><small>Full history and separate class-type percentages</small></button>
+        <button class="icon-tile" data-open="bunk"><span class="tile-icon">🗓️</span><strong>Bunk Management</strong><small>Manage approved date and time periods</small></button>
+        <button class="icon-tile" data-open="priority"><span class="tile-icon">⭐</span><strong>Priority Subjects</strong><small>Microbiology, Pharmacology and Pathology</small></button>
+        <button class="icon-tile" data-open="mess"><span class="tile-icon">🍽️</span><strong>Mess Management</strong><small>Lunch, dinner, meal count and cycle history</small></button>
+        <button class="icon-tile" data-open="messpdf"><span class="tile-icon">🧾</span><strong>Mess Preview</strong><small>Preview a selected cycle and date range</small></button>
+      </div>
+      <div class="navtabs" id="mainTabs">
+        <button type="button" data-pane="home" class="secondary">Dashboard</button>
+        <button type="button" data-pane="classes" class="secondary">Classes & Attendance</button>
+        <button type="button" data-pane="bunks" class="secondary">Approved Bunk</button>
+        
+      </div>
+      <section class="pane active" id="pane-home">
+        <h2>Attendance dashboard</h2><div class="mini">Your personal attendance data. Pending classes are excluded until manually marked or 24 hours after class end.</div>
+        <div class="grid2" style="margin-top:14px">
+          <div class="stat">Overall attendance<b>—</b><span class="mini">Attendance summary</span></div>
+          <div class="stat">Classes counted<b>—</b><span class="mini">Present + absent</span></div>
+          <div class="stat">Present<b id="statPresent">—</b><span class="mini">Effective present</span></div>
+          <div class="stat">Absent<b id="statAbsent">—</b><span class="mini">Effective absent</span></div>
+        </div>
+        <div class="row" style="margin-top:14px"><h3>Subject summary</h3><button class="secondary small-btn" id="refreshAttendance">Refresh data</button></div>
+        <div class="tablewrap"><table><thead><tr><th>Subject</th><th>Total</th><th>Present</th><th>Absent</th><th>%</th></tr></thead><tbody id="subjectSummary"><tr><td colspan="5">Loading…</td></tr></tbody></table></div>
+      </section>
+      <section class="pane" id="pane-classes">
+        <h2>Classes & attendance</h2><div class="toolbar">
+          <div><label>From date</label><input type="date" id="classFrom"></div><div><label>To date</label><input type="date" id="classTo"></div>
+          <div><label>Subject</label><select id="classSubject"><option value="">All subjects</option></select></div><div><label>Class type</label><select id="classType"><option value="">All types</option><option value="lecture">Lecture</option><option value="practical">Practical</option><option value="clinical">Clinical</option><option value="demonstration">Demonstration</option><option value="other">Other</option></select></div>
+          <button id="filterClasses">Apply filters</button>
+        </div><div class="mini">Tap Present or Absent to record attendance. Manual records are not overwritten by the 24-hour auto-present process.</div>
+        <div class="tablewrap"><table><thead><tr><th>Date & time</th><th>Subject</th><th>Type</th><th>Status</th><th>Action</th></tr></thead><tbody id="classRows"><tr><td colspan="5">Load classes to begin.</td></tr></tbody></table></div>
+      </section>
+      <section class="pane" id="pane-bunks">
+        <h2>Batch-approved bunk period</h2><p class="mini">Only periods approved by college management should be entered. Matching sessions are excluded from attendance calculations.</p>
+        <div class="card" style="padding:14px;background:#0e192a"><div class="formgrid">
+          <div><label>Title</label><input id="bunkTitle" placeholder="e.g. College-approved break"></div><div><label>Start</label><input id="bunkStart" type="datetime-local"></div><div><label>End</label><input id="bunkEnd" type="datetime-local"></div>
+          <div><label>Class types (optional)</label><select id="bunkTypes" multiple><option value="lecture">Lecture</option><option value="practical">Practical</option><option value="clinical">Clinical</option><option value="demonstration">Demonstration</option><option value="other">Other</option></select></div>
+          <div><label>Subjects</label><select id="bunkSubjects" multiple></select></div>
+        </div><label><input type="checkbox" id="bunkAll" style="width:auto"> All subjects</label><label><input type="checkbox" id="bunkAgreed" style="width:auto"> Confirmed approved by college management</label><button id="saveBunk">Save approved bunk period</button><div id="bunkStatus" class="status"></div></div>
+        <div class="tablewrap"><table><thead><tr><th>Title</th><th>Period</th><th>Status</th><th>Action</th></tr></thead><tbody id="bunkRows"></tbody></table></div>
+      </section>
+      <section class="pane" id="pane-reports">
+        <h2>Attendance reports</h2><div class="toolbar">
+          <div><label>From</label><input type="datetime-local" id="reportFrom"></div><div><label>To</label><input type="datetime-local" id="reportTo"></div>
+          <div><label>Subject filter</label><select id="reportSubject"><option value="">All subjects</option></select></div><button id="makeReport">Generate report</button>
+        </div><div id="reportStatus" class="status"></div><div id="reportOutput"></div>
+      </section>
+    </section>
+
+    <div class="simple-modal" id="featureModal" role="dialog" aria-modal="true"><div class="simple-modal-box"><div class="simple-modal-head"><h2 id="featureTitle">Attendance</h2><button class="secondary close-simple" id="featureClose" type="button">Close</button></div><div id="featureBody"></div></div></div>
+
+    <div class="modal-backdrop" id="reviewBackdrop" role="dialog" aria-modal="true" aria-labelledby="reviewTitle">
+      <div class="modal">
+        <div class="modal-head"><h2 id="reviewTitle">Review extracted timetable</h2><button class="secondary modal-close" id="closeReviewBtn" type="button">Close</button></div>
+        <div class="muted" id="reviewSummary">Loading extracted sessions…</div>
+        <div id="reviewWarnings"></div>
+        <div class="review-table-wrap"><table><thead><tr><th>Date</th><th>Day</th><th>Time</th><th>Subject</th><th>Class type</th><th>Description</th><th>Confidence</th></tr></thead><tbody id="reviewRows"></tbody></table></div>
+        <div class="review-actions" style="margin-top:14px"><button class="secondary" id="downloadReviewBtn" type="button">Download extracted sessions (CSV)</button></div>
+        <p class="hint">Review the extracted sessions carefully before importing them into your personal attendance timetable.</p>
+      </div>
+    </div>
+    <footer>Private access · Supabase authentication and row-level security</footer>
+  </main>
+
+<script>
+(() => {
+  const SUPABASE_URL = "https://ateeoraghzriuxtwsvtf.supabase.co";
+  const SUPABASE_ANON_KEY = "sb_publishable_EoESDdw_MITXat9llgw62Q_vIFGl36N";
+  const BUCKET = "mbbs-timetables";
+  const MAX_FILE_SIZE = 20 * 1024 * 1024;
+  const PROCESS_FUNCTION = "mbbs-timetable-processor";
+  const POLL_INTERVAL_MS = 7000;
+  const MAX_POLL_DURATION_MS = 15 * 60 * 1000;
+  const activePolls = new Set();
+  let currentReview = null;
+
+  const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  const $ = (id) => document.getElementById(id);
+
+  function showStatus(id, message, type = "info") {
+    const el = $(id);
+    if (!el) { console.warn(`Status element #${id} is missing:`, message); return; }
+    el.textContent = message;
+    el.className = `status show ${type}`;
+  }
+  function clearStatus(id) {
+    const el = $(id);
+    if (!el) return;
+    el.textContent = "";
+    el.className = "status";
+  }
+  function safeText(value) {
+    return String(value ?? "").replace(/[&<>"']/g, ch => ({
+      "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
+    }[ch]));
+  }
+  function formatDate(value) {
+    if (!value) return "Date unavailable";
+    return new Date(value).toLocaleString("en-IN", {
+      day:"2-digit", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit"
+    });
+  }
+  function setLoggedIn(user) {
+    $("loginCard").classList.toggle("hidden", !!user);
+    $("appCard").classList.toggle("hidden", !user);
+    $("userEmail").textContent = user ? user.email : "";
+  }
+
+  async function loadSession() {
+    const { data, error } = await client.auth.getSession();
+    if (error) {
+      showStatus("loginStatus", error.message, "err");
+      return;
+    }
+    setLoggedIn(data.session?.user || null);
+    if (data.session?.user) await loadHistory();
+  }
+
+  $("loginForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    clearStatus("loginStatus");
+    $("loginBtn").disabled = true;
+    $("loginBtn").textContent = "Signing in…";
+    const email = $("email").value.trim();
+    const password = $("password").value;
+    const { data, error } = await client.auth.signInWithPassword({ email, password });
+    $("loginBtn").disabled = false;
+    $("loginBtn").textContent = "Log in";
+    if (error) {
+      showStatus("loginStatus", error.message, "err");
+      return;
+    }
+    setLoggedIn(data.user);
+    await loadHistory();
+  });
+
+  $("logoutBtn").addEventListener("click", async () => {
+    const { error } = await client.auth.signOut();
+    if (error) {
+      showStatus("uploadStatus", error.message, "err");
+      return;
+    }
+    setLoggedIn(null);
+    $("password").value = "";
+    clearStatus("loginStatus");
+    clearStatus("uploadStatus");
+  });
+
+  function statusClass(status) {
+    if (status === "failed") return "failed";
+    if (status === "processing") return "processing";
+    return "review";
+  }
+
+  function renderHistory(data) {
+    if (!data || data.length === 0) {
+      $("fileList").innerHTML = '<div class="muted">No timetable uploaded yet.</div>';
+      return;
+    }
+
+    $("fileList").innerHTML = data.map(item => {
+      const status = item.status || "uploaded";
+      let action = "";
+      if (status === "uploaded" || status === "failed") {
+        action = `<button class="process-btn" type="button" data-process="${safeText(item.id)}">Process with AI</button>`;
+      } else if (status === "processing") {
+        action = `<button class="process-btn secondary" type="button" data-resume="${safeText(item.id)}">Check progress</button>`;
+      } else if (status === "review") {
+        action = `<button class="process-btn" type="button" data-review="${safeText(item.id)}">Review timetable</button>`;
+      }
+      return `
+        <div class="fileitem">
+          <div>
+            <div class="filename">${safeText(item.file_name)}</div>
+            <div class="filemeta">${safeText(item.file_type || "File")} · ${safeText(formatDate(item.uploaded_at))}</div>
+          </div>
+          <div class="file-actions">
+            <span class="pill ${statusClass(status)}">${safeText(status)}</span>
+            ${action}
+          </div>
+        </div>`;
+    }).join("");
+
+    $("fileList").querySelectorAll("[data-process]").forEach(button => {
+      button.addEventListener("click", () => startProcessing(button.dataset.process, button));
+    });
+    $("fileList").querySelectorAll("[data-resume]").forEach(button => {
+      button.addEventListener("click", () => pollProcessing(button.dataset.resume, button));
+    });
+    $("fileList").querySelectorAll("[data-review]").forEach(button => {
+      button.addEventListener("click", () => openReview(button.dataset.review, button));
+    });
+
+  }
+
+  async function loadHistory() {
+    $("fileList").innerHTML = '<div class="muted">Loading your files…</div>';
+    const { data, error } = await client
+      .from("timetable_imports")
+      .select("id,file_name,file_type,status,uploaded_at,storage_path,extraction_data,extraction_errors")
+      .order("uploaded_at", { ascending:false });
+
+    if (error) {
+      $("fileList").innerHTML = "";
+      showStatus("uploadStatus", "Could not load upload history: " + error.message, "err");
+      return;
+    }
+    renderHistory(data);
+  }
+
+  async function invokeProcessor(importId, action) {
+    const { data, error } = await client.functions.invoke(PROCESS_FUNCTION, {
+      body: { importId, action }
+    });
+    if (error) {
+      let detail = error.message || "Edge Function request failed.";
+      try {
+        const context = error.context;
+        if (context && typeof context.clone === "function") {
+          const body = await context.clone().json();
+          if (body?.error) detail = body.error;
+        }
+      } catch (_) {}
+      throw new Error(detail);
+    }
+    if (!data) throw new Error("The processor returned an empty response.");
+    if (data.success === false && data.status !== "processing") {
+      throw new Error(data.error || data.message || "Timetable processing failed.");
+    }
+    return data;
+  }
+
+  function wait(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+  }
+
+  async function startProcessing(importId, button) {
+    if (activePolls.has(importId)) return;
+    if (button) { button.disabled = true; button.textContent = "Starting…"; }
+    showStatus("processStatus", "Starting Gemini background processing…", "info");
+    try {
+      const result = await invokeProcessor(importId, "start");
+      if (result.status === "review") {
+        showStatus("processStatus", "Timetable extraction is already complete. Review is ready.", "ok");
+        await loadHistory();
+        return;
+      }
+      if (result.status !== "processing") {
+        throw new Error(result.error || "The processor did not start.");
+      }
+      showStatus("processStatus", "Gemini is reading your timetable in the background. Tap Check progress when you want to check it. You can safely leave this page.", "info");
+      await loadHistory();
+    } catch (error) {
+      showStatus("processStatus", error.message || "Could not start timetable processing.", "err");
+      if (button) { button.disabled = false; button.textContent = "Process with AI"; }
+      await loadHistory();
+    }
+  }
+
+  async function pollProcessing(importId, button, quiet = false) {
+    if (activePolls.has(importId)) return;
+    activePolls.add(importId);
+    if (button) { button.disabled = true; button.textContent = "Checking…"; }
+    const startedAt = Date.now();
+    let finished = false;
+
+    try {
+      while (Date.now() - startedAt < MAX_POLL_DURATION_MS) {
+        const result = await invokeProcessor(importId, "status");
+
+        if (result.status === "review") {
+          finished = true;
+          showStatus("processStatus",
+            `Timetable extraction completed successfully. ${result.session_count ?? 0} sessions were extracted. The timetable is waiting for your review.`, "ok");
+          await loadHistory();
+          break;
+        }
+
+        if (result.status === "failed") {
+          finished = true;
+          const details = (result.errors || []).map(x => x.error || JSON.stringify(x)).join("; ");
+          showStatus("processStatus", "Processing failed. " + (details || "Please check the Edge Function logs."), "err");
+          await loadHistory();
+          break;
+        }
+
+        if (result.status !== "processing") {
+          throw new Error(result.error || `Unexpected processor status: ${result.status}`);
+        }
+
+        if (!quiet) {
+          showStatus("processStatus", "Gemini is still processing your timetable. Checking again in 7 seconds…", "info");
+        }
+        await wait(POLL_INTERVAL_MS);
+      }
+
+      if (!finished) {
+        showStatus("processStatus", "Gemini is still working. Your background task has not been cancelled. Tap Check progress later to continue monitoring.", "info");
+        await loadHistory();
+      }
+    } catch (error) {
+      showStatus("processStatus", error.message || "Could not check processing status.", "err");
+      await loadHistory();
+    } finally {
+      activePolls.delete(importId);
+      if (button) { button.disabled = false; button.textContent = "Check progress"; }
+    }
+  }
+
+  function arrayFromExtraction(data) {
+    if (!data || typeof data !== "object") return [];
+    if (Array.isArray(data.sessions)) return data.sessions;
+    if (Array.isArray(data.extracted?.sessions)) return data.extracted.sessions;
+    return [];
+  }
+  function openReview(importId, button) {
+    if (button) { button.disabled = true; button.textContent = "Loading…"; }
+    (async () => {
+      try {
+        const { data, error } = await client.from("timetable_imports")
+          .select("id,file_name,status,extraction_data,extraction_errors")
+          .eq("id", importId).single();
+        if (error) throw error;
+        if (data.status !== "review") throw new Error("This timetable is not currently waiting for review. Refresh the upload history.");
+        const extracted = data.extraction_data || {};
+        const sessions = arrayFromExtraction(extracted);
+        currentReview = { import_id: data.id, file_name: data.file_name, sessions };
+        $("reviewTitle").textContent = "Review: " + (data.file_name || "Timetable");
+        $("reviewSummary").textContent = `${sessions.length} extracted sessions · ${Array.isArray(extracted.holidays) ? extracted.holidays.length : 0} holidays · ${Array.isArray(extracted.warnings) ? extracted.warnings.length : 0} warnings`;
+        const warnings = Array.isArray(extracted.warnings) ? extracted.warnings : [];
+        const errors = Array.isArray(data.extraction_errors) ? data.extraction_errors : [];
+        $("reviewWarnings").innerHTML = [...warnings, ...errors.map(x => x.error || JSON.stringify(x))].length
+          ? `<div class="status show info"><strong>Items to check:</strong><ul>${[...warnings, ...errors.map(x => x.error || JSON.stringify(x))].map(x => `<li>${safeText(typeof x === "string" ? x : JSON.stringify(x))}</li>`).join("")}</ul></div>`
+          : `<div class="status show ok">No extraction warnings were returned.</div>`;
+        $("reviewRows").innerHTML = sessions.length ? sessions.map(x => `<tr>
+          <td>${safeText(x.date || "—")}</td><td>${safeText(x.day || "—")}</td>
+          <td>${safeText((x.start_time || "—") + "–" + (x.end_time || "—"))}</td>
+          <td>${safeText(x.subject || "—")}</td><td>${safeText(x.class_type || "—")}</td>
+          <td>${safeText(x.description || "—")}</td><td>${safeText(x.confidence == null ? "—" : Math.round(Number(x.confidence) * 100) + "%")}</td>
+        </tr>`).join("") : `<tr><td colspan="7">No sessions were found in extraction_data. Refresh status or check the processor result.</td></tr>`;
+        $("reviewBackdrop").classList.add("open");
+      } catch (error) {
+        showStatus("processStatus", error.message || "Could not open timetable review.", "err");
+      } finally {
+        if (button) { button.disabled = false; button.textContent = "Review timetable"; }
+      }
+    })();
+  }
+  function closeReview() { $("reviewBackdrop").classList.remove("open"); }
+  $("closeReviewBtn").addEventListener("click", closeReview);
+  $("reviewBackdrop").addEventListener("click", e => { if (e.target === $("reviewBackdrop")) closeReview(); });
+  $("downloadReviewBtn").addEventListener("click", () => {
+    if (!currentReview) return;
+    const cols = ["date","day","start_time","end_time","subject","class_type","description","confidence"];
+    const csv = [cols.join(","), ...currentReview.sessions.map(row => cols.map(k => '"' + String(row[k] ?? "").replace(/"/g,'""') + '"').join(","))].join("\r\n");
+    const blob = new Blob(["\ufeff" + csv], { type:"text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob); const a = document.createElement("a");
+    a.href = url; a.download = (currentReview.file_name || "timetable").replace(/\.[^.]+$/, "") + "-extracted-sessions.csv";
+    a.click(); setTimeout(() => URL.revokeObjectURL(url), 1500);
+  });
+
+  $("refreshBtn").addEventListener("click", loadHistory);
+
+  $("uploadBtn").addEventListener("click", async () => {
+    clearStatus("uploadStatus");
+    const file = $("timetableFile").files[0];
+    if (!file) {
+      showStatus("uploadStatus", "Please select a timetable file first.", "err");
+      return;
+    }
+    if (file.size > MAX_FILE_SIZE) {
+      showStatus("uploadStatus", "The file is larger than 20 MB. Please choose a smaller file.", "err");
+      return;
+    }
+
+    const allowed = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+    const extension = (file.name.split(".").pop() || "").toLowerCase();
+    if (!allowed.includes(file.type) || !["pdf","jpg","jpeg","png","webp"].includes(extension)) {
+      showStatus("uploadStatus", "Please upload a PDF, JPG, JPEG, PNG, or WEBP file.", "err");
+      return;
+    }
+
+    $("uploadBtn").disabled = true;
+    $("uploadBtn").textContent = "Uploading…";
+
+    try {
+      const { data: authData, error: authError } = await client.auth.getUser();
+      if (authError || !authData.user) throw new Error("Your session has expired. Please log in again.");
+
+      const userId = authData.user.id;
+      const importId = crypto.randomUUID();
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+      const storagePath = `${userId}/${importId}/${safeName}`;
+
+      const { error: insertError } = await client.from("timetable_imports").insert({
+        id: importId,
+        owner_id: userId,
+        file_name: file.name,
+        storage_path: storagePath,
+        file_type: file.type,
+        status: "uploaded"
+      });
+      if (insertError) throw insertError;
+
+      const { error: storageError } = await client.storage
+        .from(BUCKET)
+        .upload(storagePath, file, { upsert:false, contentType:file.type });
+      if (storageError) {
+        await client.from("timetable_imports").delete().eq("id", importId);
+        throw storageError;
+      }
+
+      showStatus("uploadStatus", "Timetable uploaded successfully.", "ok");
+      $("timetableFile").value = "";
+      await loadHistory();
+    } catch (error) {
+      showStatus("uploadStatus", error.message || "Upload failed. Please try again.", "err");
+    } finally {
+      $("uploadBtn").disabled = false;
+      $("uploadBtn").textContent = "Upload timetable";
+    }
+  });
+
+  client.auth.onAuthStateChange((_event, session) => {
+    setLoggedIn(session?.user || null);
+    if (session?.user) {
+      setTimeout(() => loadHistory(), 0);
+    } else {
+      $("fileList").innerHTML = "";
+    }
+  });
+
+  loadSession();
+
+  // Simple six-icon attendance interface
+  let attendanceRows = [], subjectRows = [], reportRows = [];
+  const $id = id => document.getElementById(id);
+  const localDate = (d=new Date()) => { const x=new Date(d.getTime()-d.getTimezoneOffset()*60000); return x.toISOString().slice(0,10); };
+  async function getUser(){const {data,error}=await client.auth.getUser();if(error||!data.user)throw new Error('Please log in again.');return data.user;}
+  async function loadSubjects(){const {data,error}=await client.from('subjects').select('id,subject_name').eq('is_active',true).order('subject_name');if(error)throw error;subjectRows=data||[];['classSubject','reportSubject','bunkSubjects'].forEach(id=>{const el=$(id);if(!el)return;const keep=el.value;el.innerHTML=(id==='bunkSubjects'?'':'<option value="">All subjects</option>')+subjectRows.map(s=>`<option value="${safeText(s.id)}">${safeText(s.subject_name)}</option>`).join('');if(keep)el.value=keep;});}
+  async function loadAttendance(){
+    try {
+      await loadSubjects();
+      const {data,error}=await client.from('effective_attendance')
+        .select('class_subject_id,class_id,class_date,start_at,end_at,class_type,subject_id,subject_name,effective_status,is_cancelled')
+        .order('start_at',{ascending:true}).limit(5000);
+      if(error) throw error;
+      attendanceRows=data||[];
+      const eligible=attendanceRows.filter(x=>['present','absent'].includes(x.effective_status));
+      const p=eligible.filter(x=>x.effective_status==='present').length;
+      const a=eligible.length-p;
+      const pc=eligible.length?(p/eligible.length*100).toFixed(1):'—';
+      // These summary cards are not present in every dashboard layout.
+      // Guard each lookup so a missing optional card never breaks saving/refresh.
+      const setText=(id,value)=>{const el=$(id);if(el)el.textContent=String(value);};
+      setText('statOverall',eligible.length?pc+'%':'—');
+      setText('statTotal',eligible.length);
+      setText('statPresent',p);
+      setText('statAbsent',a);
+      setText('statOverallMeta',`${p} present · ${a} absent · ${attendanceRows.filter(x=>x.effective_status==='pending').length} pending`);
+      return attendanceRows;
+    } catch(e) {
+      showStatus('processStatus','Attendance data could not be loaded: '+e.message,'err');
+      throw e;
+    }
+  }
+  async function saveMark(row,status){const user=await getUser();const payload={owner_id:user.id,class_subject_id:row.class_subject_id,status,marked_by:'manual',marked_at:new Date().toISOString(),updated_at:new Date().toISOString()};const {error}=await client.from('attendance_records').upsert(payload,{onConflict:'class_subject_id'});if(error)throw error;await loadAttendance();}
+  function openFeature(title,html){$('featureTitle').textContent=title;$('featureBody').innerHTML=html;$('featureModal').classList.add('open');}
+  function closeFeature(){$('featureModal').classList.remove('open');}
+  function openReportPreview(title,html){
+    let overlay=$('reportPreviewOverlay');
+    if(!overlay){overlay=document.createElement('div');overlay.id='reportPreviewOverlay';overlay.className='report-preview-overlay';overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.innerHTML='<div class="report-preview-dialog"><div class="report-preview-head"><h2 id="reportPreviewTitle"></h2><button type="button" class="secondary report-preview-close" id="closeReportPreview">Close</button></div><div class="report-preview-content" id="reportPreviewContent"></div></div>';document.body.appendChild(overlay);
+      overlay.addEventListener('click',e=>{if(e.target===overlay)overlay.classList.remove('open');});
+      overlay.querySelector('#closeReportPreview').addEventListener('click',()=>overlay.classList.remove('open'));
+    }
+    overlay.querySelector('#reportPreviewTitle').textContent=title;
+    overlay.querySelector('#reportPreviewContent').innerHTML=html;
+    overlay.classList.add('open');
+    overlay.querySelector('.report-preview-dialog').scrollTop=0;
+  }
+  $('featureClose').addEventListener('click',closeFeature);$('featureModal').addEventListener('click',e=>{if(e.target===$('featureModal'))closeFeature();});
+  function classCards(rows){if(!rows.length)return '<p class="mini">No scheduled classes found for this date.</p>';return rows.map(x=>`<div class="class-card"><div class="class-card-head"><div><div class="class-title">${safeText(x.subject_name||'Unknown subject')}</div><div class="class-meta">${safeText((x.class_type||'other').replace(/^./,c=>c.toUpperCase()))} · ${safeText(new Date(x.start_at).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}))}–${safeText(new Date(x.end_at).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}))}</div></div><span class="pill">${safeText(x.effective_status)}</span></div>${x.effective_status==='excluded'||x.is_cancelled?'<div class="class-meta">Excluded from attendance</div>':`<div class="mark-actions"><button class="present ${x.effective_status==='present'?'selected':''}" data-mark-id="${safeText(x.class_subject_id)}" data-mark-status="present">Present</button><button class="absent ${x.effective_status==='absent'?'selected':''}" data-mark-id="${safeText(x.class_subject_id)}" data-mark-status="absent">Absent</button></div>`}</div>`).join('');}
+  async function showDay(date,title){if(!attendanceRows.length)await loadAttendance();const rows=attendanceRows.filter(x=>x.class_date===date).sort((a,b)=>a.start_at.localeCompare(b.start_at));openFeature(title,`<p class="mini">${new Date(date+'T00:00:00').toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}. Only classes scheduled on this date are shown.</p><div id="dayClasses">${classCards(rows)}</div><p class="mini">Unmarked classes automatically become Present 24 hours after their scheduled end time. Manual choices are preserved.</p>`);}
+  $('featureBody').addEventListener('click',async e=>{const b=e.target.closest('[data-mark-id]');if(!b)return;b.disabled=true;try{const row=attendanceRows.find(x=>x.class_subject_id===b.dataset.markId);await saveMark(row,b.dataset.markStatus);const date=row.class_date;await showDay(date,'Attendance');}catch(err){alert('Could not save attendance: '+err.message);}finally{b.disabled=false;}});
+  function dateField(id,label,value){return `<div><label for="${id}">${label}</label><input id="${id}" type="date" value="${value||''}" /></div>`;}
+  function typeLabel(t){return ({lecture:'Theory / Lecture',practical:'Practical',clinical:'Clinical posting',demonstration:'Demonstration',other:'Other'})[t]||t;}
+  let messSettings = null;
+  let messCycles = [];
+  let messMeals = [];
+
+  async function syncMessData(){
+    // Sequential Supabase calls: avoid the parallel thenable chain that was
+    // failing in the browser when Mess Management opened.
+    const syncResult = await client.rpc('mess_sync_my_data');
+    if (syncResult && syncResult.error) {
+      throw new Error('Mess data sync failed: ' + syncResult.error.message);
+    }
+
+    const settingsResult = await client.from('mess_settings')
+      .select('meal_limit,tracking_start_date,lunch_due_time,dinner_due_time')
+      .single();
+    if (settingsResult.error) throw settingsResult.error;
+
+    const cyclesResult = await client.from('mess_cycles')
+      .select('id,cycle_number,meal_limit,meal_count,start_date,end_date,status')
+      .order('cycle_number',{ascending:true});
+    if (cyclesResult.error) throw cyclesResult.error;
+
+    const mealsResult = await client.from('mess_meal_records')
+      .select('id,meal_date,meal_type,status,due_at,marked_at,marked_by,cycle_id')
+      .order('meal_date',{ascending:false})
+      .order('meal_type',{ascending:true})
+      .limit(1000);
+    if (mealsResult.error) throw mealsResult.error;
+
+    messSettings = settingsResult.data;
+    messCycles = cyclesResult.data || [];
+    messMeals = mealsResult.data || [];
+    return {settings:messSettings,cycles:messCycles,meals:messMeals};
+  }
+
+  function messStatusLabel(status){return status==='eaten'?'Eaten':status==='absent'?'Absent':'Pending';}
+  function renderMessPanel(){
+    const active=messCycles.find(c=>c.status==='active') || messCycles[messCycles.length-1];
+    const lifetime=messMeals.filter(m=>m.status==='eaten').length;
+    const current=active?.meal_count||0;
+    const pct=active?.meal_limit?Math.min(100,current/active.meal_limit*100):0;
+    const mealRows=messMeals.map(m=>`<div class="class-card"><div class="class-card-head"><div><strong>${m.meal_type==='lunch'?'☀️ Lunch':'🌙 Dinner'}</strong><div class="class-meta">${safeText(new Date(m.meal_date+'T00:00:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',year:'numeric'}))} · Confirmation deadline ${safeText(formatDate(m.due_at))}</div></div><span class="pill">${messStatusLabel(m.status)}</span></div>${m.status==='pending'?`<button class="absent" style="width:auto" data-mess-absent="${safeText(m.id)}">Mark Absent</button>`:m.status==='eaten'?'<div class="mini">Counted as eaten</div>':'<div class="mini">Not included in meal count</div>'}</div>`).join('');
+    $('featureBody').innerHTML=`
+      <div class="summary-grid">
+        <div class="summary-box">Current cycle<b>${current} / ${active?.meal_limit||messSettings.meal_limit}</b><span class="mini">Cycle ${active?.cycle_number||1}</span></div>
+        <div class="summary-box">Lifetime meals eaten<b>${lifetime}</b><span class="mini">Across all cycles</span></div>
+      </div>
+      <div style="height:10px;background:#263650;border-radius:20px;overflow:hidden"><div style="height:10px;width:${pct}%;background:#34d399"></div></div>
+      <div class="mini" style="margin-top:7px">${current} of ${active?.meal_limit||messSettings.meal_limit} meals in this cycle</div>
+      <div class="class-card"><strong>Meal cycle settings</strong><label for="messLimit">Choose your meal limit</label><input id="messLimit" type="number" min="1" max="10000" step="1" value="${messSettings.meal_limit}"><button id="saveMessLimit">Save meal limit</button><div class="mini">When the limit is reached, the next cycle starts automatically. Previous cycles remain in history.</div><div id="messStatus" class="status"></div></div>
+      <h3>Lunch and Dinner records</h3><p class="mini">A meal remains Pending for 24 hours after its scheduled deadline. If you do not mark it Absent during that period, it becomes Eaten automatically. Breakfast is not counted.</p>
+      ${mealRows||'<p class="mini">No meal records yet.</p>'}
+      <h3>Previous cycles</h3>
+      ${(messCycles.slice().reverse().map(c=>`<div class="subject-row"><div><strong>Cycle ${c.cycle_number}</strong><div class="mini">${safeText(c.start_date)}${c.end_date?' – '+safeText(c.end_date):' · In progress'}</div></div><div style="text-align:right"><strong>${c.meal_count} / ${c.meal_limit}</strong><div class="mini">${safeText(c.status)}</div></div></div>`).join(''))||'<p class="mini">No cycle history yet.</p>'}`;
+    $('saveMessLimit').onclick=async()=>{try{const n=Number($('messLimit').value);if(!Number.isInteger(n)||n<1||n>10000)throw new Error('Enter a whole number between 1 and 10,000.');const user=await getUser();const {error}=await client.from('mess_settings').update({meal_limit:n,updated_at:new Date().toISOString()}).eq('owner_id',user.id);if(error)throw error;await syncMessData();renderMessPanel();showStatus('messStatus','Meal limit saved.','ok');}catch(e){showStatus('messStatus',e.message,'err');}};
+    $('featureBody').onclick=async e=>{const b=e.target.closest('[data-mess-absent]');if(!b)return;try{const {error}=await client.from('mess_meal_records').update({status:'absent',marked_by:'manual',marked_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq('id',b.dataset.messAbsent).eq('status','pending');if(error)throw error;await syncMessData();renderMessPanel();}catch(err){alert('Could not mark meal absent: '+err.message);}};
+  }
+
+  async function openMessManagement(){
+    openFeature('Mess Management','<p class="mini">Loading your private meal records…</p>');
+    try{await syncMessData();renderMessPanel();}catch(e){$('featureBody').innerHTML=`<div class="status show err">${safeText(e.message)}<p class="mini">Your existing meal records have not been deleted. If this message continues, share the exact error text so the related database permission or RPC can be checked.</p></div>`;}
+  }
+
+  function reportDateLabel(value){
+    if(!value)return '';
+    const [y,m,d]=String(value).slice(0,10).split('-');
+    return `${d}-${m}-${y}`;
+  }
+  function reportTime(value){
+    if(!value)return '—';
+    const d=new Date(value);
+    return Number.isNaN(d.getTime())?'—':d.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',hour12:true});
+  }
+  function reportClassType(value){
+    if(value==='lecture')return 'Theory';
+    if(value==='practical')return 'Practical';
+    return typeLabel(value);
+  }
+  function reportCounts(rows){
+    const present=rows.filter(r=>r.effective_status==='present').length;
+    const absent=rows.filter(r=>r.effective_status==='absent').length;
+    const total=present+absent;
+    return {total,present,absent,pct:total?(present/total*100).toFixed(1):'—'};
+  }
+  function attendancePreviewHtml(rows,from,to){
+    const theory=reportCounts(rows.filter(r=>r.class_type==='lecture'));
+    const practical=reportCounts(rows.filter(r=>r.class_type==='practical'));
+    const box=(name,c)=>`<div class="summary-box"><span class="mini">${name} ATTENDANCE</span><b>${c.pct==='—'?'—':c.pct+'%'}</b><span class="mini">Total classes: ${c.total} · Attended: ${c.present} · Absent: ${c.absent}</span></div>`;
+    const ordered=rows.slice().sort((a,b)=>(a.class_date||'').localeCompare(b.class_date||'')||(a.start_at||'').localeCompare(b.start_at||''));
+    return `<div class="class-card"><h3 style="margin-top:0">MBBS Attendance Report</h3><div class="mini">Phase II · 2025 Batch · IGIMS Patna<br>Period: ${reportDateLabel(from)} to ${reportDateLabel(to)}</div><div class="summary-grid" style="margin-top:12px">${box('Theory',theory)}${box('Practical',practical)}</div><h3>Date-wise attendance</h3><div style="overflow-x:auto"><table class="data-table" style="width:100%;border-collapse:collapse"><thead><tr><th>Date</th><th>Subject</th><th>Class type</th><th>Class duration</th><th>Status</th></tr></thead><tbody>${ordered.map(r=>`<tr><td>${reportDateLabel(r.class_date)}</td><td>${safeText(r.subject_name||'—')}</td><td>${safeText(reportClassType(r.class_type))}</td><td>${reportTime(r.start_at)} – ${reportTime(r.end_at)}</td><td><span class="pill ${r.effective_status==='present'?'success':'danger'}">${r.effective_status==='present'?'Present':'Absent'}</span></td></tr>`).join('')}</tbody></table></div></div>`;
+  }
+  function messPreviewHtml(cycle,from,to,rows,dateList){
+    const count=(status,type)=>rows.filter(m=>m.status===status&&(!type||m.meal_type===type)).length;
+    const lunchE=count('eaten','lunch'),dinnerE=count('eaten','dinner');
+    const lunchA=count('absent','lunch'),dinnerA=count('absent','dinner');
+    const lunchP=count('pending','lunch'),dinnerP=count('pending','dinner');
+    const box=(name,e,a,p)=>`<div class="summary-box"><span class="mini">${name}</span><b>${e} Eaten</b><span class="mini">Absent: ${a} · Pending: ${p}</span></div>`;
+    const byDate=new Map(rows.map(m=>[`${m.meal_date}|${m.meal_type}`,m]));
+    const status=(m)=>!m?'—':messStatusLabel(m.status);
+    const pill=(m)=>!m?'—':`<span class="pill ${m.status==='eaten'?'success':m.status==='absent'?'danger':''}">${status(m)}</span>`;
+    const totalE=lunchE+dinnerE,totalA=lunchA+dinnerA,totalP=lunchP+dinnerP;
+    return `<div class="class-card"><h3 style="margin-top:0">MBBS Mess Meal Report</h3><div class="mini">Cycle ${cycle.cycle_number} · Meal limit: ${cycle.meal_limit}<br>Report period: ${reportDateLabel(from)} to ${reportDateLabel(to)}</div><div class="summary-grid" style="margin-top:12px">${box('LUNCH',lunchE,lunchA,lunchP)}${box('DINNER',dinnerE,dinnerA,dinnerP)}</div><div class="summary-box" style="margin-top:10px">OVERALL MEAL SUMMARY<div class="mini">Total eaten: ${totalE} · Total absent: ${totalA} · Total pending: ${totalP}</div><div class="mini">Cycle limit: ${cycle.meal_limit} · Remaining: ${Math.max(0,(cycle.meal_limit||0)-(cycle.meal_count||0))}</div></div><h3>Date-wise meal calendar</h3><div style="overflow-x:auto"><table class="data-table" style="width:100%;border-collapse:collapse"><thead><tr><th>Date</th><th>Lunch</th><th>Dinner</th></tr></thead><tbody>${dateList.map(d=>`<tr><td>${reportDateLabel(d)}</td><td>${pill(byDate.get(`${d}|lunch`))}</td><td>${pill(byDate.get(`${d}|dinner`))}</td></tr>`).join('')}</tbody></table></div></div>`;
+  }
+  function calc(rows){const p=rows.filter(x=>x.effective_status==='present').length,a=rows.filter(x=>x.effective_status==='absent').length,n=p+a;return {p,a,n,pct:n?(p/n*100).toFixed(1):'—'};}
+  function summaryBlock(rows){const types=['lecture','practical','clinical','demonstration','other'];return `<div class="summary-grid">${types.map(t=>{const c=calc(rows.filter(x=>x.class_type===t));return `<div class="summary-box"><span class="mini">${typeLabel(t)}</span><b>${c.pct}${c.pct==='—'?'':'%'}</b><span class="mini">${c.p}/${c.n} present · ${c.a} absent</span></div>`;}).join('')}</div>`;}
+  function csvEscape(v){return '"'+String(v??'').replace(/"/g,'""')+'"';}
+  document.querySelectorAll('[data-open]').forEach(b=>b.addEventListener('click',async()=>{try{if(!attendanceRows.length)await loadAttendance();const kind=b.dataset.open,today=localDate();if(kind==='mess'){await openMessManagement();return;}if(kind==='today'){await showDay(today,"Today's Attendance");return;}if(kind==='date'){openFeature('Select Date',`<div class="modal-fields">${dateField('chosenDate','Choose any date',today)}</div><button id="showChosenDate">Show classes</button><div id="chosenDateResult"></div>`);$('showChosenDate').onclick=async()=>{const d=$('chosenDate').value;if(!d)return alert('Select a date.');const rows=attendanceRows.filter(x=>x.class_date===d);$('chosenDateResult').innerHTML=classCards(rows);};return;}
+    if(kind==='pdf'){openFeature('Attendance Preview',`<p class="mini">Choose a date range and, if needed, one subject. The report will open in a separate popup. Preview only — no PDF download.</p><div class="modal-fields">${dateField('pdfFrom','From date',attendanceRows[0]?.class_date||today)}${dateField('pdfTo','To date',today)}<div><label>Select subject</label><select id="pdfSubject"><option value="">All subjects</option>${subjectRows.map(s=>`<option value="${safeText(s.id)}">${safeText(s.subject_name)}</option>`).join('')}</select></div></div><button id="previewPdfBtn">Open attendance preview</button><div id="pdfStatus" class="status"></div>`);$('previewPdfBtn').onclick=()=>{const f=$('pdfFrom').value,t=$('pdfTo').value,sid=$('pdfSubject').value;if(!f||!t||t<f){showStatus('pdfStatus','Choose a valid date range.','err');return;}const rows=attendanceRows.filter(x=>x.class_date>=f&&x.class_date<=t&&(!sid||x.subject_id===sid)&&['present','absent'].includes(x.effective_status));if(!rows.length){openReportPreview('Attendance Preview','<p class="mini">No completed attendance records found in this period.</p>');return;}openReportPreview('Attendance Preview',attendancePreviewHtml(rows,f,t));};return;}
+    if(kind==='messpdf'){
+      await syncMessData();
+      const cycleOptions=messCycles.slice().sort((a,b)=>a.cycle_number-b.cycle_number).map(c=>`<option value="${safeText(c.id)}">Cycle ${c.cycle_number} (${safeText(c.start_date)}${c.end_date?' – '+safeText(c.end_date):' – current'})</option>`).join('');
+      const firstCycle=messCycles.slice().sort((a,b)=>a.cycle_number-b.cycle_number)[0];
+      const defaultFrom=firstCycle?.start_date||localDate();
+      openFeature('Mess Preview',`<p class="mini">Choose one cycle and an exact date range. Only meals belonging to that cycle and within the selected dates are included. Preview only — no PDF download.</p><div class="modal-fields"><div><label for="messPdfCycle">Cycle</label><select id="messPdfCycle">${cycleOptions}</select></div>${dateField('messPdfFrom','From date',defaultFrom)}${dateField('messPdfTo','To date',localDate())}</div><button id="previewMessPdf">Open mess preview</button><div id="messPdfStatus" class="status"></div>`);
+      $('previewMessPdf').onclick=()=>{
+        try{
+          const cycle=messCycles.find(c=>c.id===$('messPdfCycle').value);
+          const from=$('messPdfFrom').value,to=$('messPdfTo').value;
+          if(!cycle)throw new Error('Select a cycle.');
+          if(!from||!to||to<from)throw new Error('Choose a valid date range.');
+          const rows=messMeals.filter(m=>m.cycle_id===cycle.id&&m.meal_date>=from&&m.meal_date<=to);
+          const dates=[];for(let d=new Date(from+'T00:00:00');d<=new Date(to+'T00:00:00');d.setDate(d.getDate()+1))dates.push(localDate(d));
+          openReportPreview('Mess Preview',messPreviewHtml(cycle,from,to,rows,dates));
+        }catch(err){showStatus('messPdfStatus',err.message,'err');}
+      };
+      return;
+    }
+    if(kind==='subject'){openFeature('Subject-wise Attendance',`<label>Select subject</label><select id="detailSubject"><option value="">Choose a subject</option>${subjectRows.map(s=>`<option value="${safeText(s.id)}">${safeText(s.subject_name)}</option>`).join('')}</select><div id="subjectDetail"></div>`);$('detailSubject').onchange=()=>{const id=$('detailSubject').value,rs=attendanceRows.filter(x=>x.subject_id===id&&x.class_date<=localDate());const c=calc(rs);$('subjectDetail').innerHTML=rs.length?`<div class="summary-box" style="margin-top:12px">Combined attendance<b>${c.pct}%</b><span class="mini">${c.p} present · ${c.a} absent · ${c.n} counted classes</span></div>${summaryBlock(rs)}<h3>Complete class history</h3>${classCards(rs)}`:'<p class="mini">No classes found for this subject.</p>';};return;}
+    if(kind==='priority'){const wanted=['microbiology','pharmacology','pathology'];const found=wanted.map(n=>subjectRows.find(s=>s.subject_name.toLowerCase().includes(n))).filter(Boolean);openFeature('Priority Subjects',found.map(s=>{const rs=attendanceRows.filter(x=>x.subject_id===s.id&&x.class_date<=localDate());const th=calc(rs.filter(x=>x.class_type==='lecture')),pr=calc(rs.filter(x=>x.class_type==='practical'));return `<div class="class-card"><strong>${safeText(s.subject_name)}</strong><div class="summary-grid"><div class="summary-box">Theory<b>${th.pct}${th.pct==='—'?'':'%'}</b><span class="mini">${th.p}/${th.n} present</span></div><div class="summary-box">Practical<b>${pr.pct}${pr.pct==='—'?'':'%'}</b><span class="mini">${pr.p}/${pr.n} present</span></div></div></div>`;}).join('')||'<p class="mini">Priority subjects have not been found in your timetable.</p>');return;}
+    if(kind==='bunk'){openFeature('Bunk Management',`<p class="mini">Enter only a period approved by college management. Approved matching classes are excluded from attendance calculations.</p><div class="modal-fields"><div><label>Title</label><input id="newBunkTitle" placeholder="College-approved bunk"></div><div><label>From date and time</label><input id="newBunkStart" type="datetime-local"></div><div><label>To date and time</label><input id="newBunkEnd" type="datetime-local"></div><div><label>Subjects</label><select id="newBunkSubjects" multiple>${subjectRows.map(s=>`<option value="${safeText(s.id)}">${safeText(s.subject_name)}</option>`).join('')}</select></div><div><label>Class types</label><select id="newBunkTypes" multiple><option value="lecture">Theory / Lecture</option><option value="practical">Practical</option><option value="clinical">Clinical posting</option><option value="demonstration">Demonstration</option><option value="other">Other</option></select></div></div><label><input type="checkbox" id="newBunkAll"> Apply to all subjects</label><label><input type="checkbox" id="newBunkApproved"> I confirm management approval</label><button id="createBunk">Save approved bunk period</button><div id="newBunkStatus" class="status"></div><h3>Existing bunk periods</h3><div id="existingBunks">Loading…</div>`);loadBunksIntoModal();$('createBunk').onclick=async()=>{try{if(!$('newBunkApproved').checked)throw Error('Confirm college-management approval first.');const st=$('newBunkStart').value,en=$('newBunkEnd').value;if(!st||!en||new Date(en)<=new Date(st))throw Error('Enter a valid start and end date/time.');const all=$('newBunkAll').checked,ids=[...$('newBunkSubjects').selectedOptions].map(o=>o.value);if(!all&&!ids.length)throw Error('Select subjects or choose all subjects.');const user=await getUser();const {data:term}=await client.from('academic_terms').select('id').limit(1).maybeSingle();const payload={owner_id:user.id,title:$('newBunkTitle').value.trim()||'Approved bunk period',start_at:new Date(st).toISOString(),end_at:new Date(en).toISOString(),all_subjects:all,affected_class_types:[...$('newBunkTypes').selectedOptions].map(o=>o.value),management_agreed:true,status:'approved'};if(term?.id)payload.term_id=term.id;const {data,error}=await client.from('bunk_periods').insert(payload).select('id').single();if(error)throw error;if(!all){const {error:e}=await client.from('bunk_subjects').insert(ids.map(subject_id=>({owner_id:user.id,bunk_id:data.id,subject_id})));if(e)throw e;}showStatus('newBunkStatus','Bunk period saved.','ok');await loadAttendance();await loadBunksIntoModal();}catch(e){showStatus('newBunkStatus',e.message,'err');}};return;}
+  }catch(e){alert(e.message||'Could not open this section.');}}));
+  async function loadBunksIntoModal(){try{const {data,error}=await client.from('bunk_periods').select('id,title,start_at,end_at,status,management_agreed').order('start_at',{ascending:false});if(error)throw error;$('existingBunks').innerHTML=(data||[]).map(x=>`<div class="subject-row"><div><strong>${safeText(x.title)}</strong><div class="mini">${safeText(new Date(x.start_at).toLocaleString('en-IN'))} – ${safeText(new Date(x.end_at).toLocaleString('en-IN'))}</div><div class="mini">${safeText(x.status)}${x.management_agreed?' · management approved':''}</div></div>${x.status==='approved'?`<button class="secondary" data-cancel-bunk="${safeText(x.id)}">Cancel</button>`:''}</div>`).join('')||'<p class="mini">No bunk periods.</p>';$('existingBunks').onclick=async e=>{const b=e.target.closest('[data-cancel-bunk]');if(!b)return;if(!confirm('Cancel this bunk period?'))return;const {error}=await client.from('bunk_periods').update({status:'cancelled'}).eq('id',b.dataset.cancelBunk);if(error)alert(error.message);else{await loadAttendance();await loadBunksIntoModal();}};}catch(e){$('existingBunks').textContent='Could not load bunk periods: '+e.message;}}
+  // Keep legacy hidden controls wired only for compatibility with existing timetable upload/review flow.
+  async function loadClasses(){if(!attendanceRows.length)await loadAttendance();const f=$('classFrom').value,t=$('classTo').value,s=$('classSubject').value,ty=$('classType').value;const rows=attendanceRows.filter(x=>(!f||x.class_date>=f)&&(!t||x.class_date<=t)&&(!s||x.subject_id===s)&&(!ty||x.class_type===ty));$('classRows').innerHTML=classCards(rows);}
+  $('filterClasses').addEventListener('click',loadClasses);$('refreshAttendance').addEventListener('click',loadAttendance);
+  $('classRows').addEventListener('click',async e=>{const b=e.target.closest('[data-mark]');if(!b)return;const row=attendanceRows.find(x=>x.class_subject_id===b.dataset.id);try{await saveMark(row,b.dataset.mark);await loadClasses();}catch(err){alert(err.message);}});
+  async function loadBunks(){await loadBunksIntoModal();}
+  $('saveBunk').addEventListener('click',()=>alert('Please use the Bunk Management icon.'));
+  function selectedReportRows(){const from=$('reportFrom').value?new Date($('reportFrom').value):new Date('2000-01-01'),to=$('reportTo').value?new Date($('reportTo').value):new Date('2100-01-01'),sid=$('reportSubject').value;return attendanceRows.filter(x=>new Date(x.start_at)>=from&&new Date(x.start_at)<to&&(!sid||x.subject_id===sid)&&['present','absent'].includes(x.effective_status));}
+  function buildReport(){reportRows=selectedReportRows();$('reportOutput').textContent=`${reportRows.length} completed attendance records.`;}
+  $('makeReport').addEventListener('click',buildReport);
+  const priorSetLoggedIn=setLoggedIn;setLoggedIn=function(user){priorSetLoggedIn(user);if(user)setTimeout(async()=>{try{await loadAttendance();await syncMessData();}catch(e){console.error('Initial data loading:',e);}},0);};
+
+  // Import the reviewed extraction via the database RPC installed in the project.
+  const originalOpenReview = openReview;
+  // Add import button to the existing review dialog, preserving CSV export.
+  const reviewActions=$('downloadReviewBtn').parentElement;const importBtn=document.createElement('button');importBtn.type='button';importBtn.id='importReviewedBtn';importBtn.textContent='Approve & import timetable';reviewActions.appendChild(importBtn);
+  importBtn.addEventListener('click',async()=>{if(!currentReview)return;if(!confirm('Import the reviewed timetable into your attendance calendar?'))return;const item=[...document.querySelectorAll('[data-review]')].find(b=>b.textContent.includes('Review'));try{const {data:res,error:rpcErr}=await client.rpc('import_reviewed_timetable',{p_import_id:currentReview.import_id});if(rpcErr)throw rpcErr;closeReview();showStatus('processStatus','Timetable imported successfully. '+(res?.sessions_imported??'')+' sessions processed.','ok');await loadAttendance();}catch(e){showStatus('processStatus','Import failed: '+e.message,'err');}});
+
+})();
+</script>
+</body>
+</html>
