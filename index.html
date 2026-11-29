@@ -674,8 +674,9 @@
   // Modal stack: Android Back closes the topmost dialog before leaving the app.
   const modalStack=[];let suppressModalPop=false;
   function trackModalOpen(id){const el=$(id);if(!el)return;if(!modalStack.includes(id))modalStack.push(id);try{history.pushState({mbbsModal:id},'','#'+id);}catch(_){} }
-  function hideModalById(id){const el=$(id);if(!el)return;el.classList.remove('open');}
-  function closeTopModal(fromHistory=false){const id=modalStack.pop();if(!id)return false;hideModalById(id);if(!fromHistory){suppressModalPop=true;try{if(history.state?.mbbsModal)history.back();else suppressModalPop=false;}catch(_){suppressModalPop=false;}}return true;}
+  function hideModalById(id){const el=$(id);if(el)el.classList.remove('open');}
+  function closeTopModal(fromHistory=false){let id=modalStack.pop();if(!id){id=['reportPreviewOverlay','featureModal','reviewBackdrop'].find(x=>$(x)?.classList.contains('open'));if(!id)return false;}hideModalById(id);if(!fromHistory){suppressModalPop=true;try{if(history.state?.mbbsModal)history.back();else suppressModalPop=false;}catch(_){suppressModalPop=false;}}return true;}
+  window.__mbbsCloseTopModal=()=>{const top=['reportPreviewOverlay','featureModal','reviewBackdrop'].find(x=>$(x)?.classList.contains('open'));if(top){const idx=modalStack.lastIndexOf(top);if(idx>=0)modalStack.splice(idx,1);hideModalById(top);return true;}return closeTopModal();};
   window.addEventListener('popstate',()=>{if(suppressModalPop){suppressModalPop=false;return;}if(modalStack.length)closeTopModal(true);});
   function openFeature(title,html){$('featureTitle').textContent=title;$('featureBody').innerHTML=html;$('featureModal').classList.add('open');trackModalOpen('featureModal');}
   function closeFeature(){if(modalStack[modalStack.length-1]==='featureModal')closeTopModal();else hideModalById('featureModal');}
@@ -736,24 +737,40 @@
   function messStatusLabel(status){return status==='eaten'?'Eaten':status==='absent'?'Absent':'Pending';}
   function renderMessPanel(){
     const active=messCycles.find(c=>c.status==='active') || messCycles[messCycles.length-1];
-    const lifetime=messMeals.filter(m=>m.status==='eaten').length;
+    const lifetime=messMeals.filter(m=>m.status==='eaten'||m.status==='pending').length;
     const current=active?.meal_count||0;
     const pct=active?.meal_limit?Math.min(100,current/active.meal_limit*100):0;
-    const mealRows=messMeals.map(m=>`<div class="class-card"><div class="class-card-head"><div><strong>${m.meal_type==='lunch'?'☀️ Lunch':'🌙 Dinner'}</strong><div class="class-meta">${safeText(new Date(m.meal_date+'T00:00:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',year:'numeric'}))} · Confirmation deadline ${safeText(formatDate(m.due_at))}</div></div><span class="pill">${messStatusLabel(m.status)}</span></div>${m.status==='pending'?`<button class="absent" style="width:auto" data-mess-absent="${safeText(m.id)}">Mark Absent</button>`:m.status==='eaten'?'<div class="mini">Counted as eaten</div>':'<div class="mini">Not included in meal count</div>'}</div>`).join('');
+    const today=localDate();
+    const mealStatusForUI=(m)=>m?.status==='absent'?'absent':'eaten';
+    const mealTile=(date,type,mode)=>{
+      const m=messMeals.find(x=>x.meal_date===date&&x.meal_type===type);
+      const status=mealStatusForUI(m);
+      const label=type==='lunch'?'Lunch':'Dinner';
+      const icon=type==='lunch'?'☀️':'🌙';
+      if(!m)return `<div class="class-card"><strong>${icon} ${label}</strong><p class="mini">No meal record exists for this date yet.</p></div>`;
+      return `<div class="class-card"><div class="class-card-head"><div><strong>${icon} ${label}</strong><div class="mini">${safeText(date)}</div></div><span class="pill ${status==='eaten'?'success':'danger'}">${status==='eaten'?'Eaten':'Absent'}</span></div><div class="mini">No marking defaults to Eaten. You can change this selection anytime.</div><button type="button" class="${status==='absent'?'secondary':'absent'}" data-meal-toggle="${safeText(m.id)}" data-next="${status==='absent'?'eaten':'absent'}">Change to ${status==='absent'?'Eaten':'Absent'}</button></div>`;
+    };
+    const dates=[...new Set(messMeals.map(m=>m.meal_date))].sort().reverse();
+    const mealHistory=dates.map(d=>`<div class="subject-row"><div><strong>${safeText(d)}</strong><div class="mini">Lunch: ${messStatusLabel(mealStatusForUI(messMeals.find(m=>m.meal_date===d&&m.meal_type==='lunch')))} · Dinner: ${messStatusLabel(mealStatusForUI(messMeals.find(m=>m.meal_date===d&&m.meal_type==='dinner')))}</div></div><button type="button" class="secondary" data-edit-meal-date="${safeText(d)}">Edit</button></div>`).join('');
     $('featureBody').innerHTML=`
-      <div class="summary-grid">
-        <div class="summary-box">Current cycle<b>${current} / ${active?.meal_limit||messSettings.meal_limit}</b><span class="mini">Cycle ${active?.cycle_number||1}</span></div>
-        <div class="summary-box">Lifetime meals eaten<b>${lifetime}</b><span class="mini">Across all cycles</span></div>
-      </div>
-      <div style="height:10px;background:#263650;border-radius:20px;overflow:hidden"><div style="height:10px;width:${pct}%;background:#34d399"></div></div>
-      <div class="mini" style="margin-top:7px">${current} of ${active?.meal_limit||messSettings.meal_limit} meals in this cycle</div>
+      <div class="summary-grid"><div class="summary-box">Current cycle<b>${current} / ${active?.meal_limit||messSettings.meal_limit}</b><span class="mini">Cycle ${active?.cycle_number||1}</span></div><div class="summary-box">Lifetime meals eaten<b>${lifetime}</b><span class="mini">Pending is treated as Eaten unless marked Absent</span></div></div>
+      <div style="height:10px;background:#263650;border-radius:20px;overflow:hidden"><div style="height:10px;width:${pct}%;background:#34d399"></div></div><div class="mini" style="margin-top:7px">${current} of ${active?.meal_limit||messSettings.meal_limit} meals in this cycle</div>
       <div class="class-card"><strong>Meal cycle settings</strong><label for="messLimit">Choose your meal limit</label><input id="messLimit" type="number" min="1" max="10000" step="1" value="${messSettings.meal_limit}"><button id="saveMessLimit">Save meal limit</button><div class="mini">When the limit is reached, the next cycle starts automatically. Previous cycles remain in history.</div><div id="messStatus" class="status"></div></div>
-      <h3>Lunch and Dinner records</h3><p class="mini">A meal remains Pending for 24 hours after its scheduled deadline. If you do not mark it Absent during that period, it becomes Eaten automatically. Breakfast is not counted.</p>
-      ${mealRows||'<p class="mini">No meal records yet.</p>'}
-      <h3>Previous cycles</h3>
-      ${(messCycles.slice().reverse().map(c=>`<div class="subject-row"><div><strong>Cycle ${c.cycle_number}</strong><div class="mini">${safeText(c.start_date)}${c.end_date?' – '+safeText(c.end_date):' · In progress'}</div></div><div style="text-align:right"><strong>${c.meal_count} / ${c.meal_limit}</strong><div class="mini">${safeText(c.status)}</div></div></div>`).join(''))||'<p class="mini">No cycle history yet.</p>'}`;
+      <h3>Meal marking</h3><div class="navtabs" style="margin:8px 0"><button type="button" class="secondary" id="messTodayTab">Today's Marking</button><button type="button" class="secondary" id="messManualTab">Manual Date Selection</button></div>
+      <div id="messTodayPanel"><p class="mini">Today's lunch and dinner default to Eaten. Mark Absent only if you did not eat. You can switch the status anytime.</p><div class="summary-grid">${mealTile(today,'lunch','today')}${mealTile(today,'dinner','today')}</div></div>
+      <div id="messManualPanel" style="display:none"><label for="manualMealDate">Select any date</label><input id="manualMealDate" type="date" value="${today}"><div id="manualMealRows" class="summary-grid" style="margin-top:10px"></div><p class="mini">Changes apply only to the selected date.</p></div>
+      <h3>Date-wise meal history</h3>${mealHistory||'<p class="mini">No meal history available yet.</p>'}
+      <h3>Previous cycles</h3>${(messCycles.slice().reverse().map(c=>`<div class="subject-row"><div><strong>Cycle ${c.cycle_number}</strong><div class="mini">${safeText(c.start_date)}${c.end_date?' – '+safeText(c.end_date):' · In progress'}</div></div><div style="text-align:right"><strong>${c.meal_count} / ${c.meal_limit}</strong><div class="mini">${safeText(c.status)}</div></div></div>`).join(''))||'<p class="mini">No cycle history yet.</p>'}`;
+    const renderManualDate=()=>{const d=$('manualMealDate')?.value||today;const target=$('manualMealRows');if(target)target.innerHTML=mealTile(d,'lunch','manual')+mealTile(d,'dinner','manual');};
+    $('messTodayTab').onclick=()=>{$('messTodayPanel').style.display='';$('messManualPanel').style.display='none';};
+    $('messManualTab').onclick=()=>{$('messTodayPanel').style.display='none';$('messManualPanel').style.display='';renderManualDate();};
+    $('manualMealDate').onchange=renderManualDate;
     $('saveMessLimit').onclick=async()=>{try{const n=Number($('messLimit').value);if(!Number.isInteger(n)||n<1||n>10000)throw new Error('Enter a whole number between 1 and 10,000.');const user=await getUser();const {error}=await client.from('mess_settings').update({meal_limit:n,updated_at:new Date().toISOString()}).eq('owner_id',user.id);if(error)throw error;await syncMessData();renderMessPanel();showStatus('messStatus','Meal limit saved.','ok');}catch(e){showStatus('messStatus',e.message,'err');}};
-    $('featureBody').onclick=async e=>{const b=e.target.closest('[data-mess-absent]');if(!b)return;try{const {error}=await client.from('mess_meal_records').update({status:'absent',marked_by:'manual',marked_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq('id',b.dataset.messAbsent).eq('status','pending');if(error)throw error;await syncMessData();renderMessPanel();}catch(err){alert('Could not mark meal absent: '+err.message);}};
+    $('featureBody').onclick=async e=>{
+      const toggle=e.target.closest('[data-meal-toggle]');
+      if(toggle){try{const next=toggle.dataset.next;const {error}=await client.from('mess_meal_records').update({status:next,marked_by:'manual',marked_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq('id',toggle.dataset.mealToggle);if(error)throw error;const manualWasOpen=$('messManualPanel')?.style.display!=='none';const manualDate=$('manualMealDate')?.value;await syncMessData();renderMessPanel();if(manualWasOpen){$('messManualTab').click();if(manualDate){$('manualMealDate').value=manualDate;$('manualMealDate').dispatchEvent(new Event('change'));}}}catch(err){alert('Could not update meal status: '+err.message);}return;}
+      const edit=e.target.closest('[data-edit-meal-date]');if(edit){$('messManualTab').click();$('manualMealDate').value=edit.dataset.editMealDate;$('manualMealDate').dispatchEvent(new Event('change'));return;}
+    };
   }
 
   async function openMessManagement(){
@@ -790,6 +807,7 @@
     return `<div class="class-card"><h3 style="margin-top:0">MBBS Attendance Report</h3><div class="mini">Phase II · 2025 Batch · IGIMS Patna<br>Period: ${reportDateLabel(from)} to ${reportDateLabel(to)}</div><div class="summary-grid" style="margin-top:12px">${box('Theory',theory)}${box('Practical',practical)}</div><h3>Date-wise attendance</h3><div style="overflow-x:auto"><table class="data-table" style="width:100%;border-collapse:collapse"><thead><tr><th>Date</th><th>Subject</th><th>Class type</th><th>Class duration</th><th>Status</th></tr></thead><tbody>${ordered.map(r=>`<tr><td>${reportDateLabel(r.class_date)}</td><td>${safeText(r.subject_name||'—')}</td><td>${safeText(reportClassType(r.class_type))}</td><td>${reportTime(r.start_at)} – ${reportTime(r.end_at)}</td><td><span class="pill ${r.effective_status==='present'?'success':'danger'}">${r.effective_status==='present'?'Present':'Absent'}</span></td></tr>`).join('')}</tbody></table></div></div>`;
   }
   function messPreviewHtml(cycle,from,to,rows,dateList){
+    rows=rows.map(m=>m.status==='pending'?{...m,status:'eaten'}:m);
     const count=(status,type)=>rows.filter(m=>m.status===status&&(!type||m.meal_type===type)).length;
     const lunchE=count('eaten','lunch'),dinnerE=count('eaten','dinner');
     const lunchA=count('absent','lunch'),dinnerA=count('absent','dinner');
@@ -839,8 +857,6 @@
   function selectedReportRows(){const from=$('reportFrom').value?new Date($('reportFrom').value):new Date('2000-01-01'),to=$('reportTo').value?new Date($('reportTo').value):new Date('2100-01-01'),sid=$('reportSubject').value;return attendanceRows.filter(x=>new Date(x.start_at)>=from&&new Date(x.start_at)<to&&(!sid||x.subject_id===sid)&&['present','absent'].includes(x.effective_status));}
   function buildReport(){reportRows=selectedReportRows();$('reportOutput').textContent=`${reportRows.length} completed attendance records.`;}
   $('makeReport').addEventListener('click',buildReport);
-  try{const appPlugin=window.Capacitor?.Plugins?.App;if(appPlugin?.addListener)appPlugin.addListener('backButton',()=>{if(!closeTopModal())appPlugin.exitApp?.();});}catch(e){console.warn('Native back handler unavailable; browser history fallback remains active.',e);}
-
   const priorSetLoggedIn=setLoggedIn;setLoggedIn=function(user){priorSetLoggedIn(user);if(user)setTimeout(async()=>{try{await loadAttendance();await syncMessData();}catch(e){console.error('Initial data loading:',e);}},0);};
 
   // Import the reviewed extraction via the database RPC installed in the project.
