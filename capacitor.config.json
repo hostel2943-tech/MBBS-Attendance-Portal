@@ -1,6 +1,6 @@
 {
   "appId": "com.igims.mbbsattendance",
-  "appName": "MBBS Attendance Portal",
+  "appName": "MBBS",
   "webDir": "www",
   "bundledWebRuntime": false
 }
