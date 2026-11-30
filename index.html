@@ -743,9 +743,15 @@
   function messStatusLabel(status){return status==='eaten'?'Eaten':status==='absent'?'Absent':'Pending';}
   function renderMessPanel(){
     const active=messCycles.find(c=>c.status==='active') || messCycles[messCycles.length-1];
-    const lifetime=messMeals.filter(m=>m.status==='eaten'||m.status==='pending').length;
-    const current=active?messMeals.filter(m=>m.cycle_id===active.id&&(m.status==='eaten'||m.status==='pending')).length:(messCycles.length?messCycles[messCycles.length-1].meal_count:0);
-    const pct=active?.meal_limit?Math.min(100,current/active.meal_limit*100):0;
+    const cycleMeals=active?messMeals.filter(m=>m.cycle_id===active.id):[];
+    const current=active?cycleMeals.filter(m=>m.status==='eaten'||m.status==='pending').length:0;
+    const eaten=cycleMeals.filter(m=>m.status==='eaten'||m.status==='pending').length;
+    const absent=cycleMeals.filter(m=>m.status==='absent').length;
+    const lunchE=cycleMeals.filter(m=>m.meal_type==='lunch'&&(m.status==='eaten'||m.status==='pending')).length;
+    const dinnerE=cycleMeals.filter(m=>m.meal_type==='dinner'&&(m.status==='eaten'||m.status==='pending')).length;
+    const limit=active?.meal_limit||messSettings.meal_limit;
+    const remaining=Math.max(0,limit-current);
+    const pct=limit?Math.min(100,current/limit*100):0;
     const today=localDate();
     const mealStatusForUI=(m)=>m?.status==='absent'?'absent':'eaten';
     const mealTile=(date,type,mode)=>{
@@ -756,17 +762,14 @@
       if(!m)return `<div class="class-card"><strong>${icon} ${label}</strong><p class="mini">No meal record exists for this date yet.</p></div>`;
       return `<div class="class-card"><div class="class-card-head"><div><strong>${icon} ${label}</strong><div class="mini">${safeText(date)}</div></div><span class="pill ${status==='eaten'?'success':'danger'}">${status==='eaten'?'Eaten':'Absent'}</span></div><div class="mini">No marking defaults to Eaten. You can change this selection anytime.</div><button type="button" class="${status==='absent'?'secondary':'absent'}" data-meal-toggle="${safeText(m.id)}" data-next="${status==='absent'?'eaten':'absent'}">Change to ${status==='absent'?'Eaten':'Absent'}</button></div>`;
     };
-    const dates=[...new Set(messMeals.map(m=>m.meal_date))].sort().reverse();
-    const mealHistory=dates.map(d=>`<div class="subject-row"><div><strong>${safeText(d)}</strong><div class="mini">Lunch: ${messStatusLabel(mealStatusForUI(messMeals.find(m=>m.meal_date===d&&m.meal_type==='lunch')))} · Dinner: ${messStatusLabel(mealStatusForUI(messMeals.find(m=>m.meal_date===d&&m.meal_type==='dinner')))}</div></div><button type="button" class="secondary" data-edit-meal-date="${safeText(d)}">Edit</button></div>`).join('');
     $('featureBody').innerHTML=`
-      <div class="summary-grid"><div class="summary-box">Current cycle<b>${current} / ${active?.meal_limit||messSettings.meal_limit}</b><span class="mini">Cycle ${active?.cycle_number||1}</span></div><div class="summary-box">Lifetime meals eaten<b>${lifetime}</b><span class="mini">Pending is treated as Eaten unless marked Absent</span></div></div>
-      <div style="height:10px;background:#263650;border-radius:20px;overflow:hidden"><div style="height:10px;width:${pct}%;background:#34d399"></div></div><div class="mini" style="margin-top:7px">${current} of ${active?.meal_limit||messSettings.meal_limit} meals in this cycle</div>
-      <div class="class-card"><strong>Meal cycle settings</strong><label for="messLimit">Choose your meal limit</label><input id="messLimit" type="number" min="1" max="10000" step="1" value="${messSettings.meal_limit}"><button id="saveMessLimit">Save meal limit</button><div class="mini">When the limit is reached, the next cycle starts automatically. Previous cycles remain in history.</div><div id="messStatus" class="status"></div></div>
+      <div class="class-card"><strong>Current Cycle ${active?.cycle_number||1}</strong><div class="mini">${safeText(active?.start_date||messSettings.tracking_start_date||today)}${active?.end_date?' – '+safeText(active.end_date):' · In progress'}</div>
+      <div class="summary-grid" style="margin-top:10px"><div class="summary-box">Used in cycle<b>${current} / ${limit}</b><span class="mini">Eaten (pending included)</span></div><div class="summary-box">Remaining<b>${remaining}</b><span class="mini">Meals left this cycle</span></div><div class="summary-box">Absent<b>${absent}</b><span class="mini">Marked absent</span></div><div class="summary-box">Lunch / Dinner<b>${lunchE} / ${dinnerE}</b><span class="mini">Eaten or pending</span></div></div>
+      <div style="height:10px;background:#263650;border-radius:20px;overflow:hidden;margin-top:12px"><div style="height:10px;width:${pct}%;background:#34d399"></div></div><div class="mini" style="margin-top:7px">${current} of ${limit} meals used in the current cycle</div></div>
+      <div class="class-card"><strong>Meal cycle settings</strong><label for="messLimit">Choose your meal limit</label><input id="messLimit" type="number" min="1" max="10000" step="1" value="${messSettings.meal_limit}"><button id="saveMessLimit">Save meal limit</button><div class="mini">When the limit is reached, the next cycle starts automatically.</div><div id="messStatus" class="status"></div></div>
       <h3>Meal marking</h3><div class="navtabs" style="margin:8px 0"><button type="button" class="secondary" id="messTodayTab">Today's Marking</button><button type="button" class="secondary" id="messManualTab">Manual Date Selection</button></div>
       <div id="messTodayPanel"><p class="mini">Today's lunch and dinner default to Eaten. Mark Absent only if you did not eat. You can switch the status anytime.</p><div class="summary-grid">${mealTile(today,'lunch','today')}${mealTile(today,'dinner','today')}</div></div>
-      <div id="messManualPanel" style="display:none"><label for="manualMealDate">Select any date</label><input id="manualMealDate" type="date" value="${today}"><div id="manualMealRows" class="summary-grid" style="margin-top:10px"></div><p class="mini">Changes apply only to the selected date.</p></div>
-      <h3>Date-wise meal history</h3>${mealHistory||'<p class="mini">No meal history available yet.</p>'}
-      <h3>Previous cycles</h3>${(messCycles.slice().reverse().map(c=>`<div class="subject-row"><div><strong>Cycle ${c.cycle_number}</strong><div class="mini">${safeText(c.start_date)}${c.end_date?' – '+safeText(c.end_date):' · In progress'}</div></div><div style="text-align:right"><strong>${messMeals.filter(m=>m.cycle_id===c.id&&(m.status==='eaten'||m.status==='pending')).length} / ${c.meal_limit}</strong><div class="mini">${safeText(c.status)}</div></div></div>`).join(''))||'<p class="mini">No cycle history yet.</p>'}`;
+      <div id="messManualPanel" style="display:none"><label for="manualMealDate">Select any date</label><input id="manualMealDate" type="date" value="${today}"><div id="manualMealRows" class="summary-grid" style="margin-top:10px"></div><p class="mini">Changes apply only to the selected date.</p></div>`;
     const renderManualDate=()=>{const d=$('manualMealDate')?.value||today;const target=$('manualMealRows');if(target)target.innerHTML=mealTile(d,'lunch','manual')+mealTile(d,'dinner','manual');};
     $('messTodayTab').onclick=()=>{$('messTodayPanel').style.display='';$('messManualPanel').style.display='none';};
     $('messManualTab').onclick=()=>{$('messTodayPanel').style.display='none';$('messManualPanel').style.display='';renderManualDate();};
